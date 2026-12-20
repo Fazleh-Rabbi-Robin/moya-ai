@@ -50,6 +50,17 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
                     response = post(key, usedModel, buildBody(request, thinkingOff = true))
                 }
             }
+            if (response.code in 500..599) {
+                // Model overloaded or broken: try the other known models once each (not saved).
+                for (candidate in PREFERRED_MODELS) {
+                    if (candidate == usedModel) continue
+                    val retry = post(key, candidate, buildBody(request, thinkingOff = true))
+                    if (retry.code in 200..299) {
+                        response = retry
+                        break
+                    }
+                }
+            }
             if (response.code == 400) {
                 // Some models reject the thinking setting. Retry once without it.
                 response = post(key, usedModel, buildBody(request, thinkingOff = false))
@@ -123,7 +134,7 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
         )
         r.code == 401 || r.code == 403 || (r.code == 400 && r.body.contains("API key", ignoreCase = true)) ->
             AiResult.Failure(AiFailure.BadKey, "API key ঠিক নেই। Settings-এ আবার দাও।")
-        r.code in 500..599 -> AiResult.Failure(AiFailure.Server, "AI server-এ সমস্যা। একটু পরে চেষ্টা করো।")
+        r.code in 500..599 -> AiResult.Failure(AiFailure.Server, "AI server-এ সমস্যা (code ${r.code})। একটু পরে চেষ্টা করো।")
         r.code == 404 -> AiResult.Failure(AiFailure.Other, "এই key-তে কোনো Gemini model পাওয়া যায়নি। Settings-এ Model বদলাও।")
         else -> AiResult.Failure(AiFailure.Other, "AI error (code ${r.code})।")
     }
