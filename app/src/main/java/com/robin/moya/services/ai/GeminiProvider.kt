@@ -39,10 +39,20 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
             return@withContext AiResult.Failure(AiFailure.Other, "Model-এর নাম ঠিক নেই।")
         }
         try {
-            var response = post(key, model, buildBody(request, thinkingOff = true))
+            var usedModel = model
+            var response = post(key, usedModel, buildBody(request, thinkingOff = true))
+            if (response.code == 404) {
+                // Model name not available for this key: pick one that is, remember it, retry.
+                val alternative = findAvailableModel(key)
+                if (alternative != null && alternative != usedModel) {
+                    usedModel = alternative
+                    settings.model = alternative
+                    response = post(key, usedModel, buildBody(request, thinkingOff = true))
+                }
+            }
             if (response.code == 400) {
                 // Some models reject the thinking setting. Retry once without it.
-                response = post(key, model, buildBody(request, thinkingOff = false))
+                response = post(key, usedModel, buildBody(request, thinkingOff = false))
             }
             toResult(response)
         } catch (e: CancellationException) {
@@ -77,6 +87,27 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
         }
     }
 
+    private fun findAvailableModel(key: String): String? {
+        val conn = URL("$BASE_URL?pageSize=200").openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 20_000
+            conn.setRequestProperty("x-goog-api-key", key)
+            if (conn.responseCode !in 200..299) {
+                null
+            } else {
+                pickModel(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun toResult(r: HttpResult): AiResult = when {
         r.code in 200..299 -> {
             val text = extractText(r.body)
@@ -93,6 +124,7 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
         r.code == 401 || r.code == 403 || (r.code == 400 && r.body.contains("API key", ignoreCase = true)) ->
             AiResult.Failure(AiFailure.BadKey, "API key ঠিক নেই। Settings-এ আবার দাও।")
         r.code in 500..599 -> AiResult.Failure(AiFailure.Server, "AI server-এ সমস্যা। একটু পরে চেষ্টা করো।")
+        r.code == 404 -> AiResult.Failure(AiFailure.Other, "এই key-তে কোনো Gemini model পাওয়া যায়নি। Settings-এ Model বদলাও।")
         else -> AiResult.Failure(AiFailure.Other, "AI error (code ${r.code})।")
     }
 
@@ -128,6 +160,34 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
             JSONObject()
                 .put("role", role)
                 .put("parts", JSONArray().put(JSONObject().put("text", text)))
+
+        private val PREFERRED_MODELS = listOf(
+            "gemini-3.5-flash",
+            "gemini-3.1-flash-lite",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+        )
+
+        /** From a models.list response, choose the best preferred model that supports generateContent. */
+        internal fun pickModel(listJson: String): String? = try {
+            val arr = JSONObject(listJson).getJSONArray("models")
+            val usable = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val m = arr.getJSONObject(i)
+                val methods = m.optJSONArray("supportedGenerationMethods")
+                var ok = false
+                if (methods != null) {
+                    for (j in 0 until methods.length()) {
+                        if (methods.optString(j) == "generateContent") ok = true
+                    }
+                }
+                if (ok) usable += m.optString("name").removePrefix("models/")
+            }
+            PREFERRED_MODELS.firstOrNull { it in usable }
+        } catch (e: Exception) {
+            null
+        }
 
         internal fun extractText(body: String): String? = try {
             val parts = JSONObject(body)

@@ -29,7 +29,7 @@ Every new build is signed with the same key, so new versions install over the ol
 | compileSdk / targetSdk / minSdk | 35 / 35 / 26 |
 | kotlinx-coroutines-test (tests only) | 1.9.0 |
 | org.json (tests only) | 20240303 |
-| AI model (default, editable in Settings) | gemini-2.5-flash |
+| AI model (default, editable in Settings) | gemini-3.5-flash (auto-picks another if unavailable) |
 
 Versions live in `gradle/libs.versions.toml`.
 

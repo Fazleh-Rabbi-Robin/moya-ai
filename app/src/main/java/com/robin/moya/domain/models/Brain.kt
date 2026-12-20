@@ -1,6 +1,6 @@
 package com.robin.moya.domain.models
 
-const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
 
 /** What Moya is currently working on. Lets "oke", "eta", "agerta" and "arektu short koro" make sense. */
 data class TaskState(

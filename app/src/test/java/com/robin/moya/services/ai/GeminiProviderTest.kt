@@ -58,4 +58,21 @@ class GeminiProviderTest {
         assertNull(GeminiProvider.extractText("""{"candidates":[]}"""))
         assertNull(GeminiProvider.extractText("""{"promptFeedback":{"blockReason":"SAFETY"}}"""))
     }
+
+    @Test
+    fun picksBestPreferredModelThatSupportsGenerateContent() {
+        val json = """{"models":[
+            {"name":"models/gemini-3.5-flash","supportedGenerationMethods":["countTokens"]},
+            {"name":"models/gemini-2.5-flash-lite","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.1-flash-lite","supportedGenerationMethods":["generateContent","countTokens"]},
+            {"name":"models/text-embedding-004","supportedGenerationMethods":["embedContent"]}
+        ]}"""
+        assertEquals("gemini-3.1-flash-lite", GeminiProvider.pickModel(json))
+    }
+
+    @Test
+    fun pickModelReturnsNullWhenNothingMatches() {
+        assertNull(GeminiProvider.pickModel("""{"models":[{"name":"models/other","supportedGenerationMethods":["generateContent"]}]}"""))
+        assertNull(GeminiProvider.pickModel("garbage"))
+    }
 }
