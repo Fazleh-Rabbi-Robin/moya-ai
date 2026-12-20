@@ -91,7 +91,7 @@ class VoiceViewModel(
     }
 
     fun saveApiKey(key: String) {
-        settings.apiKey = key
+        settings.apiKey = key.trim()
         _ui.update {
             it.copy(
                 hasApiKey = settings.apiKey.isNotBlank(),
@@ -102,7 +102,7 @@ class VoiceViewModel(
     }
 
     fun saveModel(model: String) {
-        settings.model = model
+        settings.model = model.trim()
         _ui.update { it.copy(model = settings.model, aiTestResult = null) }
     }
 
