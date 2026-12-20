@@ -12,8 +12,8 @@ android {
         applicationId = "com.robin.moya"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.2"
+        versionCode = 6
+        versionName = "0.3.3"
     }
 
     // Fixed debug key, committed on purpose: every cloud build is signed with the

@@ -40,21 +40,21 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
         }
         try {
             var usedModel = model
-            var response = post(key, usedModel, buildBody(request, thinkingOff = true))
+            var response = post(key, usedModel, buildBody(request, thinkingOff = true, model = usedModel))
             if (response.code == 404) {
                 // Model name not available for this key: pick one that is, remember it, retry.
                 val alternative = findAvailableModel(key)
                 if (alternative != null && alternative != usedModel) {
                     usedModel = alternative
                     settings.model = alternative
-                    response = post(key, usedModel, buildBody(request, thinkingOff = true))
+                    response = post(key, usedModel, buildBody(request, thinkingOff = true, model = usedModel))
                 }
             }
             if (response.code in 500..599) {
                 // Model overloaded or broken: try the other known models once each (not saved).
                 for (candidate in PREFERRED_MODELS) {
                     if (candidate == usedModel) continue
-                    val retry = post(key, candidate, buildBody(request, thinkingOff = true))
+                    val retry = post(key, candidate, buildBody(request, thinkingOff = true, model = candidate))
                     if (retry.code in 200..299) {
                         response = retry
                         break
@@ -143,7 +143,7 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
         private val MODEL_REGEX = Regex("^[A-Za-z0-9._-]{3,80}$")
 
-        internal fun buildBody(request: AiRequest, thinkingOff: Boolean): String {
+        internal fun buildBody(request: AiRequest, thinkingOff: Boolean, model: String = ""): String {
             val contents = JSONArray()
             request.history.forEach { m ->
                 contents.put(turn(if (m.sender == Sender.User) "user" else "model", m.text))
@@ -153,8 +153,16 @@ class GeminiProvider(private val settings: AppSettings) : AiProvider {
             val config = JSONObject()
                 .put("responseMimeType", "application/json")
                 .put("temperature", 0.3)
+                .put("maxOutputTokens", 600)
             if (thinkingOff) {
-                config.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                config.put(
+                    "thinkingConfig",
+                    if (model.contains("gemini-3")) {
+                        JSONObject().put("thinkingLevel", "minimal")
+                    } else {
+                        JSONObject().put("thinkingBudget", 0)
+                    },
+                )
             }
 
             return JSONObject()
