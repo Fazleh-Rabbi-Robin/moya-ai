@@ -1,6 +1,8 @@
 package com.robin.moya.features.voice
 
+import com.robin.moya.domain.interfaces.ActionResult
 import com.robin.moya.domain.interfaces.AppSettings
+import com.robin.moya.domain.interfaces.PhoneActions
 import com.robin.moya.domain.interfaces.ConversationBrain
 import com.robin.moya.domain.interfaces.SpeechToText
 import com.robin.moya.domain.interfaces.TextToSpeechEngine
@@ -61,6 +63,15 @@ private class FakeSettings : AppSettings {
     override var speechRate = 1.0f
 }
 
+private class FakePhone : PhoneActions {
+    val ran = mutableListOf<ProposedAction>()
+    var ok = true
+    override fun run(action: ProposedAction): ActionResult {
+        ran += action
+        return ActionResult(ok, if (ok) "হয়েছে" else "হয়নি")
+    }
+}
+
 private class FakeBrain : ConversationBrain {
     var next = BrainReply("ঠিক আছে।", emptyList(), TaskState())
     var lastHistory: List<ChatMessage> = emptyList()
@@ -80,12 +91,13 @@ class VoiceViewModelTest {
     private val tts = FakeTts()
     private val brain = FakeBrain()
     private val settings = FakeSettings()
+    private val phone = FakePhone()
     private lateinit var vm: VoiceViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        vm = VoiceViewModel(stt, tts, brain, settings)
+        vm = VoiceViewModel(stt, tts, brain, settings, phone)
     }
 
     @After
@@ -227,5 +239,44 @@ class VoiceViewModelTest {
         assertEquals("abcd1234WXYZ", settings.apiKey)
         assertEquals("••••WXYZ", vm.ui.value.apiKeyHint)
         assertTrue(vm.ui.value.hasApiKey)
+    }
+
+    @Test
+    fun runActionExecutesOnlyTheTappedProposalAndRemovesIt() {
+        brain.next = BrainReply(
+            "ok",
+            listOf(ProposedAction.OpenApp("WhatsApp"), ProposedAction.CopyText("hi")),
+            TaskState(),
+        )
+        vm.onMicTapped()
+        stt.listener!!.onFinal("kholo")
+        tts.onDone!!.invoke()
+
+        vm.runAction(1)
+
+        assertEquals(listOf<ProposedAction>(ProposedAction.CopyText("hi")), phone.ran)
+        assertEquals(listOf<ProposedAction>(ProposedAction.OpenApp("WhatsApp")), vm.ui.value.pendingActions)
+    }
+
+    @Test
+    fun failedActionStaysPendingAndIsSpoken() {
+        brain.next = BrainReply("ok", listOf(ProposedAction.OpenApp("Nope")), TaskState())
+        vm.onMicTapped()
+        stt.listener!!.onFinal("kholo")
+        tts.onDone!!.invoke()
+        phone.ok = false
+
+        vm.runAction(0)
+
+        assertEquals(1, vm.ui.value.pendingActions.size)
+        assertEquals("হয়নি", tts.spoken.last())
+    }
+
+    @Test
+    fun nothingRunsWithoutATap() {
+        brain.next = BrainReply("ok", listOf(ProposedAction.OpenApp("WhatsApp")), TaskState())
+        vm.onMicTapped()
+        stt.listener!!.onFinal("kholo")
+        assertTrue(phone.ran.isEmpty())
     }
 }

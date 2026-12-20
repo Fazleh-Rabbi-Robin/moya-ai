@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.robin.moya.domain.interfaces.AppSettings
 import com.robin.moya.domain.interfaces.ConversationBrain
+import com.robin.moya.domain.interfaces.NoPhoneActions
+import com.robin.moya.domain.interfaces.PhoneActions
 import com.robin.moya.domain.interfaces.SpeechToText
 import com.robin.moya.domain.interfaces.TextToSpeechEngine
 import com.robin.moya.domain.models.ChatMessage
@@ -48,6 +50,7 @@ class VoiceViewModel(
     private val tts: TextToSpeechEngine,
     private val brain: ConversationBrain,
     private val settings: AppSettings,
+    private val phone: PhoneActions = NoPhoneActions,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(
@@ -132,6 +135,23 @@ class VoiceViewModel(
         _ui.update { state ->
             state.copy(pendingActions = state.pendingActions.filterIndexed { i, _ -> i != index })
         }
+    }
+
+    /** The person tapped the run button: execute that one proposal. */
+    fun runAction(index: Int) {
+        val action = _ui.value.pendingActions.getOrNull(index) ?: return
+        val result = phone.run(action)
+        _ui.update { state ->
+            state.copy(
+                pendingActions = if (result.ok) {
+                    state.pendingActions.filterIndexed { i, _ -> i != index }
+                } else {
+                    state.pendingActions
+                },
+                message = result.message,
+            )
+        }
+        if (!result.ok) speak(result.message)
     }
 
     fun dismissAllActions() {

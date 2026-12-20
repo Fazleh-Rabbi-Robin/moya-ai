@@ -43,6 +43,7 @@ import com.robin.moya.core.ui.components.ActionPill
 import com.robin.moya.core.ui.components.ChoiceChips
 import com.robin.moya.core.ui.theme.MoyaBg
 import com.robin.moya.core.ui.theme.MoyaOk
+import com.robin.moya.core.ui.theme.MoyaPrimary
 import com.robin.moya.core.ui.theme.MoyaSurface
 import com.robin.moya.core.ui.theme.MoyaSurfaceHigh
 import com.robin.moya.core.ui.theme.MoyaText
@@ -166,6 +167,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 ProposalCard(
                     actions = ui.pendingActions,
+                    onRun = viewModel::runAction,
                     onDismiss = viewModel::dismissAction,
                 )
             }
@@ -276,7 +278,7 @@ private fun PermissionChip(label: String, granted: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-private fun ProposalCard(actions: List<ProposedAction>, onDismiss: (Int) -> Unit) {
+private fun ProposalCard(actions: List<ProposedAction>, onRun: (Int) -> Unit, onDismiss: (Int) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -311,6 +313,18 @@ private fun ProposalCard(actions: List<ProposedAction>, onDismiss: (Int) -> Unit
                     }
                 }
                 Text(
+                    text = action.runLabel,
+                    color = MoyaText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MoyaPrimary)
+                        .clickable { onRun(index) }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+                Text(
                     text = "✕",
                     color = MoyaTextDim,
                     fontSize = 16.sp,
@@ -322,7 +336,7 @@ private fun ProposalCard(actions: List<ProposedAction>, onDismiss: (Int) -> Unit
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "এখনো কিছু চালানো হয়নি। Phone-এ কাজ করা Phase 4-এ আসবে। কোনো message নিজে থেকে যাবে না।",
+            text = "তুমি বাটনে চাপ না দেওয়া পর্যন্ত কিছু চালানো হয় না। কোনো message নিজে থেকে যাবে না।",
             color = MoyaTextDim.copy(alpha = 0.8f),
             fontSize = 11.sp,
         )

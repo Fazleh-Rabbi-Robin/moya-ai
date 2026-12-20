@@ -41,3 +41,10 @@ Provider approved by user: Gemini free tier (Google). No paid service is active.
 
 Known limitations: actions are proposals only (Phase 4 runs them). Free tier has rate limits and Google may use
 free-tier content to improve its products. Settings use SharedPreferences for now (DataStore/Room in Phase 6).
+
+## Phase 4 — Phone actions (v0.4.0)
+- Moya's proposals now have a run button. Nothing runs until the person taps it.
+- Actions: open an installed app (name match incl. Bangla names), open an https website, open Android settings pages, copy text / reply drafts to the clipboard.
+- Reply drafts are only copied. Moya never sends a message.
+- Safety: https only, no credentials in URLs, no intents or file links; unknown apps are reported, not guessed.
+- Tests: AppMatcher, SafeUrl, and ViewModel run/fail/no-tap-no-run.

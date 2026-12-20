@@ -30,12 +30,14 @@ enum class SettingsPage(val key: String, val label: String) {
 
 /**
  * Actions the AI may propose. This is the complete allow-list: anything else is dropped.
- * Phase 3 only shows proposals; Phase 4 executes the safe ones after validation.
+ * Proposals are only run when the person taps the run button (Phase 4).
  */
 sealed interface ProposedAction {
     val label: String
     val detail: String?
         get() = null
+    val runLabel: String
+        get() = "খোলো"
 
     data class OpenApp(val appName: String) : ProposedAction {
         override val label: String get() = "$appName খুলবো"
@@ -52,11 +54,13 @@ sealed interface ProposedAction {
 
     data class DraftReply(val recipient: String, val text: String) : ProposedAction {
         override val label: String get() = "$recipient-কে reply draft"
+        override val runLabel: String get() = "Copy"
         override val detail: String? get() = text
     }
 
     data class CopyText(val text: String) : ProposedAction {
         override val label: String get() = "Text copy করবো"
+        override val runLabel: String get() = "Copy"
         override val detail: String? get() = text
     }
 

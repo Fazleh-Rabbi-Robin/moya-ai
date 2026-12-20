@@ -14,6 +14,7 @@ import com.robin.moya.features.voice.VoiceViewModel
 import com.robin.moya.data.preferences.SharedPrefsSettings
 import com.robin.moya.domain.usecases.MoyaBrain
 import com.robin.moya.services.ai.GeminiProvider
+import com.robin.moya.services.phone.AndroidPhoneActions
 import com.robin.moya.services.speech.AndroidSpeechToText
 import com.robin.moya.services.speech.AndroidTextToSpeech
 
@@ -36,6 +37,7 @@ fun MoyaNavHost() {
                     tts = AndroidTextToSpeech(appContext),
                     brain = MoyaBrain(GeminiProvider(settings)),
                     settings = settings,
+                    phone = AndroidPhoneActions(appContext),
                 )
             }
         },
