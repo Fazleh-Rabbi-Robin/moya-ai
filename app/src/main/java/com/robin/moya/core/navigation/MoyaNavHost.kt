@@ -11,7 +11,9 @@ import androidx.navigation.compose.rememberNavController
 import com.robin.moya.features.home.HomeScreen
 import com.robin.moya.features.settings.SettingsScreen
 import com.robin.moya.features.voice.VoiceViewModel
-import com.robin.moya.services.ai.MockResponder
+import com.robin.moya.data.preferences.SharedPrefsSettings
+import com.robin.moya.domain.usecases.MoyaBrain
+import com.robin.moya.services.ai.GeminiProvider
 import com.robin.moya.services.speech.AndroidSpeechToText
 import com.robin.moya.services.speech.AndroidTextToSpeech
 
@@ -28,10 +30,12 @@ fun MoyaNavHost() {
     val voiceViewModel: VoiceViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
+                val settings = SharedPrefsSettings(appContext)
                 VoiceViewModel(
                     stt = AndroidSpeechToText(appContext),
                     tts = AndroidTextToSpeech(appContext),
-                    responder = MockResponder(),
+                    brain = MoyaBrain(GeminiProvider(settings)),
+                    settings = settings,
                 )
             }
         },

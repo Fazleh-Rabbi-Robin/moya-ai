@@ -27,6 +27,9 @@ Every new build is signed with the same key, so new versions install over the ol
 | Navigation Compose | 2.8.5 |
 | Lifecycle | 2.8.7 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 26 |
+| kotlinx-coroutines-test (tests only) | 1.9.0 |
+| org.json (tests only) | 20240303 |
+| AI model (default, editable in Settings) | gemini-2.5-flash |
 
 Versions live in `gradle/libs.versions.toml`.
 
@@ -38,6 +41,11 @@ Single Gradle module (`app`) with a package layout that mirrors the planned arch
 `services/` (later: speech, ai, bluetooth, actions).
 
 Why one module: every extra Gradle module slows each cloud build. We can split later if needed.
+
+## AI setup
+
+Settings -> AI brain -> paste a Gemini API key (free from Google AI Studio) -> Save key -> Test AI.
+The key is stored only on your phone. Never put keys in code or in this repo.
 
 ## Rules
 

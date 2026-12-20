@@ -1,6 +1,7 @@
 package com.robin.moya.features.settings
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,16 +21,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.robin.moya.core.ui.components.ActionPill
@@ -48,6 +54,8 @@ private val SPEED_LABELS = listOf("0.75x", "1x", "1.25x", "1.5x")
 fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val ui by viewModel.ui.collectAsState()
+    var keyInput by remember { mutableStateOf("") }
+    var modelInput by remember { mutableStateOf(ui.model) }
 
     LaunchedEffect(Unit) { viewModel.refreshStatus() }
 
@@ -84,6 +92,67 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
+            SettingBlock(
+                title = "AI brain",
+                subtitle = "Gemini (free tier). Key শুধু এই phone-এ থাকে, GitHub বা কোডে না।",
+            ) {
+                Text(
+                    text = if (ui.hasApiKey) "API key: ${ui.apiKeyHint} ✓" else "API key: নেই",
+                    color = MoyaText,
+                    fontSize = 13.sp,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = keyInput,
+                    onValueChange = { keyInput = it },
+                    label = { Text("Gemini API key paste করো") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionPill(
+                        label = "Save key",
+                        onClick = {
+                            viewModel.saveApiKey(keyInput)
+                            keyInput = ""
+                        },
+                    )
+                    ActionPill(
+                        label = "Get free key",
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")),
+                                )
+                            }
+                        },
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = modelInput,
+                    onValueChange = { modelInput = it },
+                    label = { Text("Model") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionPill(label = "Save model", onClick = { viewModel.saveModel(modelInput) })
+                    ActionPill(
+                        label = if (ui.aiTesting) "Testing…" else "Test AI",
+                        onClick = viewModel::testAi,
+                    )
+                }
+                val testResult = ui.aiTestResult
+                if (testResult != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = testResult, color = MoyaTextDim, fontSize = 13.sp)
+                }
+            }
+
             SettingBlock(title = "Language", subtitle = "Moya যে ভাষায় শুনবে। Banglish বললে বাংলা select রাখো।") {
                 ChoiceChips(
                     options = VoiceLanguage.entries.map { it.label },
@@ -147,13 +216,13 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
             )
             SettingRow(
                 "API usage",
-                "Mock AI only. No cost. A paid API will never be switched on without your approval. " +
-                    "Voice recognition uses Google's speech service on your phone and may use internet.",
+                "Gemini free tier: no cost, but Google may use free-tier content to improve its products. " +
+                    "Your words are sent to Google. A paid API is never switched on without your approval.",
                 null,
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Moya AI v0.2.0 (Phase 2)",
+                text = "Moya AI v0.3.0 (Phase 3)",
                 color = MoyaTextDim,
                 fontSize = 12.sp,
             )

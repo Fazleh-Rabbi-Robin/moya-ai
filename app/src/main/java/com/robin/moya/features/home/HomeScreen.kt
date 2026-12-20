@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +48,7 @@ import com.robin.moya.core.ui.theme.MoyaSurfaceHigh
 import com.robin.moya.core.ui.theme.MoyaText
 import com.robin.moya.core.ui.theme.MoyaTextDim
 import com.robin.moya.core.ui.theme.MoyaWarn
+import com.robin.moya.domain.models.ProposedAction
 import com.robin.moya.domain.models.Sender
 import com.robin.moya.domain.models.VoiceLanguage
 import com.robin.moya.domain.models.VoiceState
@@ -109,10 +112,12 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Top,
         ) {
+            Spacer(modifier = Modifier.height(8.dp))
             VoiceOrb(state = ui.voice, onClick = onOrbClick, orbSize = 200.dp)
             Spacer(modifier = Modifier.height(12.dp))
             Text(
@@ -157,6 +162,14 @@ fun HomeScreen(
                 selectedIndex = ui.language.ordinal,
                 onSelect = { viewModel.setLanguage(VoiceLanguage.entries[it]) },
             )
+            if (ui.pendingActions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                ProposalCard(
+                    actions = ui.pendingActions,
+                    onDismiss = viewModel::dismissAction,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         Column(
@@ -258,6 +271,60 @@ private fun PermissionChip(label: String, granted: Boolean, onClick: () -> Unit)
             text = if (granted) "$label: on" else "$label: off",
             color = MoyaText,
             fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun ProposalCard(actions: List<ProposedAction>, onDismiss: (Int) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MoyaSurfaceHigh)
+            .padding(16.dp),
+    ) {
+        Text(
+            text = "Moya-র প্রস্তাব",
+            color = MoyaText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        actions.forEachIndexed { index, action ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = action.label, color = MoyaText, fontSize = 14.sp)
+                    val detail = action.detail
+                    if (detail != null) {
+                        Text(
+                            text = detail,
+                            color = MoyaTextDim,
+                            fontSize = 13.sp,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Text(
+                    text = "✕",
+                    color = MoyaTextDim,
+                    fontSize = 16.sp,
+                    modifier = Modifier
+                        .clickable { onDismiss(index) }
+                        .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "এখনো কিছু চালানো হয়নি। Phone-এ কাজ করা Phase 4-এ আসবে। কোনো message নিজে থেকে যাবে না।",
+            color = MoyaTextDim.copy(alpha = 0.8f),
+            fontSize = 11.sp,
         )
     }
 }

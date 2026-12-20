@@ -1,13 +1,25 @@
 package com.robin.moya.features.voice
 
+import com.robin.moya.domain.interfaces.AppSettings
+import com.robin.moya.domain.interfaces.ConversationBrain
 import com.robin.moya.domain.interfaces.SpeechToText
 import com.robin.moya.domain.interfaces.TextToSpeechEngine
+import com.robin.moya.domain.models.BrainReply
+import com.robin.moya.domain.models.ChatMessage
+import com.robin.moya.domain.models.ProposedAction
 import com.robin.moya.domain.models.Sender
+import com.robin.moya.domain.models.TaskState
 import com.robin.moya.domain.models.VoiceLanguage
 import com.robin.moya.domain.models.VoiceState
-import com.robin.moya.services.ai.MockResponder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 private class FakeStt : SpeechToText {
@@ -27,7 +39,6 @@ private class FakeStt : SpeechToText {
 private class FakeTts : TextToSpeechEngine {
     val spoken = mutableListOf<String>()
     var onDone: (() -> Unit)? = null
-    var stopCalls = 0
     override fun speak(
         text: String,
         language: VoiceLanguage,
@@ -38,15 +49,49 @@ private class FakeTts : TextToSpeechEngine {
         spoken += text
         this.onDone = onDone
     }
-    override fun stop() { stopCalls++ }
+    override fun stop() {}
     override fun isLanguageAvailable(language: VoiceLanguage) = true
     override fun shutdown() {}
 }
 
+private class FakeSettings : AppSettings {
+    override var apiKey = ""
+    override var model = "test-model"
+    override var language = VoiceLanguage.Bangla
+    override var speechRate = 1.0f
+}
+
+private class FakeBrain : ConversationBrain {
+    var next = BrainReply("ঠিক আছে।", emptyList(), TaskState())
+    var lastHistory: List<ChatMessage> = emptyList()
+    var lastText = ""
+    var lastTask = TaskState()
+    override suspend fun respond(history: List<ChatMessage>, userText: String, taskState: TaskState): BrainReply {
+        lastHistory = history
+        lastText = userText
+        lastTask = taskState
+        return next
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class VoiceViewModelTest {
     private val stt = FakeStt()
     private val tts = FakeTts()
-    private val vm = VoiceViewModel(stt, tts, MockResponder())
+    private val brain = FakeBrain()
+    private val settings = FakeSettings()
+    private lateinit var vm: VoiceViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        vm = VoiceViewModel(stt, tts, brain, settings)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun tapStartsListening() {
@@ -63,19 +108,57 @@ class VoiceViewModelTest {
     }
 
     @Test
-    fun finalResultAddsMessagesAndSpeaksReply() {
+    fun finalResultGoesThroughBrainAndIsSpoken() {
+        brain.next = BrainReply("WhatsApp খুলছি।", listOf(ProposedAction.OpenApp("WhatsApp")), TaskState(task = "x"))
         vm.onMicTapped()
-        stt.listener!!.onFinal("hello moya")
+        stt.listener!!.onFinal("amar WhatsApp ta kholo")
         val ui = vm.ui.value
         assertEquals(VoiceState.Speaking, ui.voice)
         assertEquals(2, ui.messages.size)
         assertEquals(Sender.User, ui.messages[0].sender)
-        assertEquals("You said: hello moya", tts.spoken.single())
+        assertEquals("WhatsApp খুলছি।", tts.spoken.single())
+        assertEquals(listOf<ProposedAction>(ProposedAction.OpenApp("WhatsApp")), ui.pendingActions)
+        assertEquals("x", ui.taskState.task)
     }
 
     @Test
-    fun banglaInputGetsBanglaReply() {
-        assertEquals("তুমি বলেছ: আমার WhatsApp", MockResponder().reply("আমার WhatsApp"))
+    fun taskStateAndHistoryCarryIntoNextTurn() {
+        brain.next = BrainReply("ok", emptyList(), TaskState(person = "Robin"))
+        vm.onMicTapped()
+        stt.listener!!.onFinal("Robin er chat kholo")
+        tts.onDone!!.invoke()
+
+        brain.next = BrainReply("reply", emptyList(), TaskState(person = "Robin", currentDraft = "hi"))
+        vm.onMicTapped()
+        stt.listener!!.onFinal("oke bolo hi")
+
+        assertEquals("Robin", brain.lastTask.person)
+        assertEquals(2, brain.lastHistory.size)
+        assertEquals("oke bolo hi", brain.lastText)
+        assertEquals("hi", vm.ui.value.taskState.currentDraft)
+    }
+
+    @Test
+    fun cancelTaskClearsPendingActions() {
+        brain.next = BrainReply("ok", listOf(ProposedAction.DraftReply("Robin", "hi")), TaskState(person = "Robin"))
+        vm.onMicTapped()
+        stt.listener!!.onFinal("draft")
+        tts.onDone!!.invoke()
+        assertEquals(1, vm.ui.value.pendingActions.size)
+
+        brain.next = BrainReply("বাদ দিলাম।", listOf(ProposedAction.CancelTask), TaskState())
+        vm.onMicTapped()
+        stt.listener!!.onFinal("na eta bad dao")
+        assertTrue(vm.ui.value.pendingActions.isEmpty())
+        assertTrue(vm.ui.value.taskState.isEmpty)
+    }
+
+    @Test
+    fun failedBrainShowsMessage() {
+        brain.next = BrainReply("Internet নেই।", emptyList(), TaskState(), failed = true)
+        vm.onMicTapped()
+        stt.listener!!.onFinal("hello")
+        assertEquals("Internet নেই।", vm.ui.value.message)
     }
 
     @Test
@@ -124,10 +207,25 @@ class VoiceViewModelTest {
     }
 
     @Test
-    fun clearRemovesMessages() {
+    fun clearRemovesEverything() {
+        brain.next = BrainReply("ok", listOf(ProposedAction.CopyText("x")), TaskState(person = "A"))
         vm.onMicTapped()
         stt.listener!!.onFinal("hi")
         vm.clearConversation()
         assertTrue(vm.ui.value.messages.isEmpty())
+        assertTrue(vm.ui.value.pendingActions.isEmpty())
+        assertTrue(vm.ui.value.taskState.isEmpty)
+    }
+
+    @Test
+    fun settingsAreSavedAndKeyIsMasked() {
+        vm.setLanguage(VoiceLanguage.English)
+        vm.setSpeechRate(1.25f)
+        vm.saveApiKey("  abcd1234WXYZ ")
+        assertEquals(VoiceLanguage.English, settings.language)
+        assertEquals(1.25f, settings.speechRate)
+        assertEquals("abcd1234WXYZ", settings.apiKey)
+        assertEquals("••••WXYZ", vm.ui.value.apiKeyHint)
+        assertTrue(vm.ui.value.hasApiKey)
     }
 }

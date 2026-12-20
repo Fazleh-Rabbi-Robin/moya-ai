@@ -1,17 +1,23 @@
 package com.robin.moya.features.voice
 
 import androidx.lifecycle.ViewModel
-import com.robin.moya.domain.interfaces.ConversationResponder
+import androidx.lifecycle.viewModelScope
+import com.robin.moya.domain.interfaces.AppSettings
+import com.robin.moya.domain.interfaces.ConversationBrain
 import com.robin.moya.domain.interfaces.SpeechToText
 import com.robin.moya.domain.interfaces.TextToSpeechEngine
 import com.robin.moya.domain.models.ChatMessage
+import com.robin.moya.domain.models.ProposedAction
 import com.robin.moya.domain.models.Sender
+import com.robin.moya.domain.models.TaskState
 import com.robin.moya.domain.models.VoiceLanguage
 import com.robin.moya.domain.models.VoiceState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class EngineStatus(
     val recognition: Boolean,
@@ -28,25 +34,42 @@ data class VoiceUiState(
     val message: String? = null,
     val lastError: String = "",
     val engineStatus: EngineStatus? = null,
+    val taskState: TaskState = TaskState(),
+    val pendingActions: List<ProposedAction> = emptyList(),
+    val hasApiKey: Boolean = false,
+    val apiKeyHint: String = "",
+    val model: String = "",
+    val aiTesting: Boolean = false,
+    val aiTestResult: String? = null,
 )
 
 class VoiceViewModel(
     private val stt: SpeechToText,
     private val tts: TextToSpeechEngine,
-    private val responder: ConversationResponder,
+    private val brain: ConversationBrain,
+    private val settings: AppSettings,
 ) : ViewModel() {
 
-    private val _ui = MutableStateFlow(VoiceUiState())
+    private val _ui = MutableStateFlow(
+        VoiceUiState(
+            language = settings.language,
+            speechRate = settings.speechRate,
+            model = settings.model,
+            hasApiKey = settings.apiKey.isNotBlank(),
+            apiKeyHint = hintFor(settings.apiKey),
+        ),
+    )
     val ui: StateFlow<VoiceUiState> = _ui.asStateFlow()
 
     /** Bumped on every new utterance or stop, so late callbacks from old speech are ignored. */
     private var speakId = 0
+    private var processingJob: Job? = null
 
     fun onMicTapped() {
         when (_ui.value.voice) {
             VoiceState.Listening -> stt.stop()
             VoiceState.Speaking -> stopSpeaking()
-            VoiceState.Processing -> Unit
+            VoiceState.Processing -> cancelProcessing()
             else -> startListening()
         }
     }
@@ -58,15 +81,61 @@ class VoiceViewModel(
     }
 
     fun setLanguage(language: VoiceLanguage) {
+        settings.language = language
         _ui.update { it.copy(language = language) }
     }
 
     fun setSpeechRate(rate: Float) {
+        settings.speechRate = rate
         _ui.update { it.copy(speechRate = rate) }
     }
 
+    fun saveApiKey(key: String) {
+        settings.apiKey = key
+        _ui.update {
+            it.copy(
+                hasApiKey = settings.apiKey.isNotBlank(),
+                apiKeyHint = hintFor(settings.apiKey),
+                aiTestResult = null,
+            )
+        }
+    }
+
+    fun saveModel(model: String) {
+        settings.model = model
+        _ui.update { it.copy(model = settings.model, aiTestResult = null) }
+    }
+
+    fun testAi() {
+        if (_ui.value.aiTesting) return
+        _ui.update { it.copy(aiTesting = true, aiTestResult = null) }
+        viewModelScope.launch {
+            val reply = brain.respond(emptyList(), "ছোট করে একটা হ্যালো বলো", TaskState())
+            val mark = if (reply.failed) "✗ " else "✓ "
+            _ui.update { it.copy(aiTesting = false, aiTestResult = mark + reply.speech) }
+        }
+    }
+
     fun clearConversation() {
-        _ui.update { it.copy(messages = emptyList(), partialText = "", message = null) }
+        _ui.update {
+            it.copy(
+                messages = emptyList(),
+                partialText = "",
+                message = null,
+                taskState = TaskState(),
+                pendingActions = emptyList(),
+            )
+        }
+    }
+
+    fun dismissAction(index: Int) {
+        _ui.update { state ->
+            state.copy(pendingActions = state.pendingActions.filterIndexed { i, _ -> i != index })
+        }
+    }
+
+    fun dismissAllActions() {
+        _ui.update { it.copy(pendingActions = emptyList()) }
     }
 
     fun testVoice() {
@@ -130,23 +199,46 @@ class VoiceViewModel(
             }
             return
         }
+        val history = _ui.value.messages
+        val taskBefore = _ui.value.taskState
         _ui.update {
             it.copy(
                 voice = VoiceState.Processing,
                 partialText = "",
+                message = null,
                 messages = (it.messages + ChatMessage(Sender.User, text)).takeLast(MAX_MESSAGES),
             )
         }
-        val reply = responder.reply(text)
-        _ui.update {
-            it.copy(messages = (it.messages + ChatMessage(Sender.Assistant, reply)).takeLast(MAX_MESSAGES))
+        processingJob = viewModelScope.launch {
+            val reply = brain.respond(history, text, taskBefore)
+            val cancelled = reply.actions.any { it is ProposedAction.CancelTask }
+            val proposals = reply.actions.filterNot { it is ProposedAction.CancelTask }
+            _ui.update {
+                it.copy(
+                    messages = (it.messages + ChatMessage(Sender.Assistant, reply.speech)).takeLast(MAX_MESSAGES),
+                    taskState = reply.taskState,
+                    pendingActions = when {
+                        cancelled -> emptyList()
+                        proposals.isNotEmpty() -> proposals
+                        else -> it.pendingActions
+                    },
+                    message = if (reply.failed) reply.speech else null,
+                    lastError = if (reply.failed) "ai: ${reply.speech}" else it.lastError,
+                )
+            }
+            speak(reply.speech)
         }
-        speak(reply)
+    }
+
+    private fun cancelProcessing() {
+        processingJob?.cancel()
+        processingJob = null
+        _ui.update { it.copy(voice = VoiceState.Idle, message = "বাতিল করলাম।") }
     }
 
     private fun speak(text: String) {
         val id = ++speakId
-        _ui.update { it.copy(voice = VoiceState.Speaking, message = null) }
+        _ui.update { it.copy(voice = VoiceState.Speaking) }
         tts.speak(
             text = text,
             language = VoiceLanguage.detect(text),
@@ -169,5 +261,8 @@ class VoiceViewModel(
 
     private companion object {
         const val MAX_MESSAGES = 50
+
+        fun hintFor(key: String): String =
+            if (key.isBlank()) "" else "••••" + key.trim().takeLast(4)
     }
 }

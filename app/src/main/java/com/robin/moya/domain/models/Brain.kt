@@ -1,0 +1,87 @@
+package com.robin.moya.domain.models
+
+const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+
+/** What Moya is currently working on. Lets "oke", "eta", "agerta" and "arektu short koro" make sense. */
+data class TaskState(
+    val task: String? = null,
+    val person: String? = null,
+    val currentDraft: String? = null,
+    val previousDraft: String? = null,
+) {
+    val isEmpty: Boolean
+        get() = task == null && person == null && currentDraft == null && previousDraft == null
+}
+
+enum class SettingsPage(val key: String, val label: String) {
+    Wifi("wifi", "Wi-Fi"),
+    Bluetooth("bluetooth", "Bluetooth"),
+    Sound("sound", "Sound"),
+    Display("display", "Display"),
+    Battery("battery", "Battery"),
+    Apps("apps", "Apps"),
+    Notifications("notifications", "Notifications"),
+    Location("location", "Location");
+
+    companion object {
+        fun fromKey(key: String): SettingsPage? = entries.firstOrNull { it.key == key.trim().lowercase() }
+    }
+}
+
+/**
+ * Actions the AI may propose. This is the complete allow-list: anything else is dropped.
+ * Phase 3 only shows proposals; Phase 4 executes the safe ones after validation.
+ */
+sealed interface ProposedAction {
+    val label: String
+    val detail: String?
+        get() = null
+
+    data class OpenApp(val appName: String) : ProposedAction {
+        override val label: String get() = "$appName খুলবো"
+    }
+
+    data class OpenWebsite(val url: String) : ProposedAction {
+        override val label: String get() = "Website খুলবো"
+        override val detail: String? get() = url
+    }
+
+    data class OpenSettingsPage(val page: SettingsPage) : ProposedAction {
+        override val label: String get() = "${page.label} settings খুলবো"
+    }
+
+    data class DraftReply(val recipient: String, val text: String) : ProposedAction {
+        override val label: String get() = "$recipient-কে reply draft"
+        override val detail: String? get() = text
+    }
+
+    data class CopyText(val text: String) : ProposedAction {
+        override val label: String get() = "Text copy করবো"
+        override val detail: String? get() = text
+    }
+
+    data object CancelTask : ProposedAction {
+        override val label: String get() = "Task বাতিল"
+    }
+}
+
+data class BrainReply(
+    val speech: String,
+    val actions: List<ProposedAction>,
+    val taskState: TaskState,
+    val needsClarification: Boolean = false,
+    val failed: Boolean = false,
+)
+
+data class AiRequest(
+    val systemPrompt: String,
+    val history: List<ChatMessage>,
+    val userText: String,
+)
+
+enum class AiFailure { NoKey, BadKey, RateLimited, Offline, Server, Other }
+
+sealed interface AiResult {
+    data class Success(val text: String) : AiResult
+    data class Failure(val kind: AiFailure, val message: String) : AiResult
+}

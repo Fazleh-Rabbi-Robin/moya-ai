@@ -14,7 +14,7 @@ Phase 0 (environment inspection) replaced by: device = TECNO Pova Curve 2 (Andro
 
 Build status: CI green (tests + debug APK).
 
-## Phase 2 - Voice engine (v0.2.0, in progress)
+## Phase 2 - Voice engine (v0.2.0, done, confirmed working on device)
 - Android SpeechRecognizer wrapper (Bangla bn-BD / English en-US, partial results, friendly errors)
 - Android TextToSpeech wrapper (Bangla / English by script, speed control, missing-voice message)
 - VoiceViewModel drives states: Idle, Listening, Processing, Speaking, Error
@@ -26,3 +26,18 @@ Build status: CI green (tests + debug APK).
 Known limitations: Banglish is recognised by the Bangla recognizer, so it comes back in Bangla script.
 Language choice and speed are not saved between app launches yet (Phase 6, DataStore).
 Needs real-phone test: Bangla recognition quality, Bangla TTS voice availability.
+
+## Phase 3 - Conversational AI (v0.3.0, in progress)
+Provider approved by user: Gemini free tier (Google). No paid service is active.
+- AiProvider abstraction (GeminiProvider over HTTPS; swap for Claude/others later by adding a provider)
+- MoyaBrain: system prompt + task state (person, current draft, previous draft) + last 12 messages
+- Follow-ups and corrections (oke / eta / agerta / arektu short koro / na eta bad dao) handled by the model using task state
+- Strict JSON output, parsed and validated against an allow-list of actions (open_app, open_website https only,
+  open_settings, draft_reply, copy_text, cancel_task). Everything else is dropped. Nothing is executed yet.
+- Home shows "Moya-র প্রস্তাব" proposals with dismiss
+- Settings: API key (stored only on the phone, masked), model name, Test AI. Language and speed now persist.
+- INTERNET permission added. API key is sent only in a request header to generativelanguage.googleapis.com.
+- Errors spoken in Bangla: no key, bad key, free limit reached, offline, server error
+
+Known limitations: actions are proposals only (Phase 4 runs them). Free tier has rate limits and Google may use
+free-tier content to improve its products. Settings use SharedPreferences for now (DataStore/Room in Phase 6).
