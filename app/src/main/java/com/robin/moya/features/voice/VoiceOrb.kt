@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.robin.moya.core.ui.theme.MoyaCyan
 import com.robin.moya.core.ui.theme.MoyaError
@@ -40,6 +41,7 @@ fun VoiceOrb(
     state: VoiceState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    orbSize: Dp = 240.dp,
 ) {
     val transition = rememberInfiniteTransition(label = "orb")
     val pulse by transition.animateFloat(
@@ -74,7 +76,7 @@ fun VoiceOrb(
 
     Box(
         modifier = modifier
-            .size(240.dp)
+            .size(orbSize)
             .semantics { contentDescription = "Microphone. ${state.title}" }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

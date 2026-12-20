@@ -1,11 +1,19 @@
 package com.robin.moya.core.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.robin.moya.features.home.HomeScreen
 import com.robin.moya.features.settings.SettingsScreen
+import com.robin.moya.features.voice.VoiceViewModel
+import com.robin.moya.services.ai.MockResponder
+import com.robin.moya.services.speech.AndroidSpeechToText
+import com.robin.moya.services.speech.AndroidTextToSpeech
 
 object Routes {
     const val HOME = "home"
@@ -14,13 +22,34 @@ object Routes {
 
 @Composable
 fun MoyaNavHost() {
+    val appContext = LocalContext.current.applicationContext
+
+    // One VoiceViewModel for the whole activity, shared by Home and Settings.
+    val voiceViewModel: VoiceViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                VoiceViewModel(
+                    stt = AndroidSpeechToText(appContext),
+                    tts = AndroidTextToSpeech(appContext),
+                    responder = MockResponder(),
+                )
+            }
+        },
+    )
+
     val navController = rememberNavController()
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            HomeScreen(onOpenSettings = { navController.navigate(Routes.SETTINGS) })
+            HomeScreen(
+                viewModel = voiceViewModel,
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            )
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(
+                viewModel = voiceViewModel,
+                onBack = { navController.popBackStack() },
+            )
         }
     }
 }

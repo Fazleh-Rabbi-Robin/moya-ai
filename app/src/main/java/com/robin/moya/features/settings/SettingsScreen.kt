@@ -3,7 +3,9 @@ package com.robin.moya.features.settings
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +22,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,14 +32,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.robin.moya.core.ui.components.ActionPill
+import com.robin.moya.core.ui.components.ChoiceChips
 import com.robin.moya.core.ui.theme.MoyaBg
 import com.robin.moya.core.ui.theme.MoyaSurface
 import com.robin.moya.core.ui.theme.MoyaText
 import com.robin.moya.core.ui.theme.MoyaTextDim
+import com.robin.moya.domain.models.VoiceLanguage
+import com.robin.moya.features.voice.VoiceViewModel
+
+private val SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f)
+private val SPEED_LABELS = listOf("0.75x", "1x", "1.25x", "1.5x")
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    val ui by viewModel.ui.collectAsState()
+
+    LaunchedEffect(Unit) { viewModel.refreshStatus() }
 
     Column(
         modifier = Modifier
@@ -69,9 +84,50 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
-            SettingRow("Language", "বাংলা, English, Banglish: auto detect", "Phase 2")
-            SettingRow("Voice", "Bangla and English voice selection", "Phase 2")
-            SettingRow("Speech speed", "Normal", "Phase 2")
+            SettingBlock(title = "Language", subtitle = "Moya যে ভাষায় শুনবে। Banglish বললে বাংলা select রাখো।") {
+                ChoiceChips(
+                    options = VoiceLanguage.entries.map { it.label },
+                    selectedIndex = ui.language.ordinal,
+                    onSelect = { viewModel.setLanguage(VoiceLanguage.entries[it]) },
+                )
+            }
+
+            SettingBlock(title = "Speech speed", subtitle = "Moya কত দ্রুত বলবে") {
+                ChoiceChips(
+                    options = SPEED_LABELS,
+                    selectedIndex = SPEEDS.indexOf(ui.speechRate).coerceAtLeast(1),
+                    onSelect = { viewModel.setSpeechRate(SPEEDS[it]) },
+                )
+            }
+
+            SettingBlock(title = "Voice check", subtitle = "এই phone-এ কী কী কাজ করছে") {
+                val s = ui.engineStatus
+                StatusLine("Speech recognition", s?.recognition)
+                StatusLine("বাংলা voice (TTS)", s?.banglaVoice)
+                StatusLine("English voice (TTS)", s?.englishVoice)
+                if (ui.lastError.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(text = "Last error: ${ui.lastError}", color = MoyaTextDim, fontSize = 12.sp)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionPill(label = "Test voice", onClick = viewModel::testVoice)
+                    ActionPill(label = "Check again", onClick = viewModel::refreshStatus)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                ActionPill(
+                    label = "Phone voice settings",
+                    onClick = {
+                        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                            .onFailure {
+                                runCatching {
+                                    context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                                }
+                            }
+                    },
+                )
+            }
+
             SettingRow("Bluetooth", "Headset mic and audio output", "Phase 7")
             SettingRow(
                 title = "Notification access",
@@ -91,17 +147,57 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
             SettingRow(
                 "API usage",
-                "Mock AI only. No internet, no cost. A paid API will never be switched on without your approval.",
+                "Mock AI only. No cost. A paid API will never be switched on without your approval. " +
+                    "Voice recognition uses Google's speech service on your phone and may use internet.",
                 null,
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Moya AI v0.1.0 (Phase 1)",
+                text = "Moya AI v0.2.0 (Phase 2)",
                 color = MoyaTextDim,
                 fontSize = 12.sp,
             )
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun StatusLine(label: String, ok: Boolean?) {
+    val mark = when (ok) {
+        true -> "✓ available"
+        false -> "✗ not available"
+        null -> "… checking"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+    ) {
+        Text(text = label, color = MoyaText, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(text = mark, color = MoyaTextDim, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SettingBlock(
+    title: String,
+    subtitle: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MoyaSurface)
+            .padding(16.dp),
+    ) {
+        Text(text = title, color = MoyaText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(text = subtitle, color = MoyaTextDim, fontSize = 13.sp)
+        Spacer(modifier = Modifier.height(10.dp))
+        content()
     }
 }
 

@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,11 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Box
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.robin.moya.core.permissions.rememberPermissionStatus
+import com.robin.moya.core.ui.components.ActionPill
+import com.robin.moya.core.ui.components.ChoiceChips
 import com.robin.moya.core.ui.theme.MoyaBg
 import com.robin.moya.core.ui.theme.MoyaOk
 import com.robin.moya.core.ui.theme.MoyaSurface
@@ -43,19 +46,34 @@ import com.robin.moya.core.ui.theme.MoyaSurfaceHigh
 import com.robin.moya.core.ui.theme.MoyaText
 import com.robin.moya.core.ui.theme.MoyaTextDim
 import com.robin.moya.core.ui.theme.MoyaWarn
+import com.robin.moya.domain.models.Sender
+import com.robin.moya.domain.models.VoiceLanguage
+import com.robin.moya.domain.models.VoiceState
 import com.robin.moya.features.voice.VoiceOrb
+import com.robin.moya.features.voice.VoiceViewModel
 
 @Composable
 fun HomeScreen(
+    viewModel: VoiceViewModel,
     onOpenSettings: () -> Unit,
-    viewModel: HomeViewModel = viewModel(),
 ) {
-    val state by viewModel.state.collectAsState()
+    val ui by viewModel.ui.collectAsState()
     val perms by rememberPermissionStatus()
     val context = LocalContext.current
+
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { /* status refreshes automatically when the app resumes */ }
+    ) { granted ->
+        if (granted) viewModel.onMicTapped()
+    }
+
+    val onOrbClick = {
+        if (!perms.microphone && ui.voice != VoiceState.Speaking) {
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            viewModel.onMicTapped()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -95,21 +113,49 @@ fun HomeScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            VoiceOrb(state = state, onClick = viewModel::onMicTapped)
-            Spacer(modifier = Modifier.height(20.dp))
+            VoiceOrb(state = ui.voice, onClick = onOrbClick, orbSize = 200.dp)
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = state.title,
+                text = ui.voice.title,
                 color = MoyaText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Medium,
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(text = state.hintBn, color = MoyaTextDim, fontSize = 15.sp)
-            Spacer(modifier = Modifier.height(12.dp))
+            val sub = if (ui.voice == VoiceState.Listening && ui.partialText.isNotBlank()) {
+                ui.partialText
+            } else {
+                ui.voice.hintBn
+            }
             Text(
-                text = "Preview mode: voice engine আসছে Phase 2-তে",
-                color = MoyaTextDim.copy(alpha = 0.7f),
-                fontSize = 12.sp,
+                text = sub,
+                color = MoyaTextDim,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            val note = ui.message
+            if (note != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = note,
+                    color = MoyaWarn,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            if (ui.voice == VoiceState.Speaking) {
+                Spacer(modifier = Modifier.height(12.dp))
+                ActionPill(label = "Stop speaking", onClick = viewModel::stopSpeaking)
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            ChoiceChips(
+                options = VoiceLanguage.entries.map { it.label },
+                selectedIndex = ui.language.ordinal,
+                onSelect = { viewModel.setLanguage(VoiceLanguage.entries[it]) },
             )
         }
 
@@ -120,18 +166,46 @@ fun HomeScreen(
                 .background(MoyaSurface)
                 .padding(16.dp),
         ) {
-            Text(
-                text = "Recent conversation",
-                color = MoyaText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Recent conversation",
+                    color = MoyaText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (ui.messages.isNotEmpty()) {
+                    Text(
+                        text = "Clear",
+                        color = MoyaTextDim,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable(onClick = viewModel::clearConversation)
+                            .padding(4.dp),
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "এখনো কোনো কথোপকথন নেই। Moya-র সাথে প্রথম কথা বলো।",
-                color = MoyaTextDim,
-                fontSize = 13.sp,
-            )
+            if (ui.messages.isEmpty()) {
+                Text(
+                    text = "এখনো কোনো কথোপকথন নেই। Orb tap করে কথা বলো।",
+                    color = MoyaTextDim,
+                    fontSize = 13.sp,
+                )
+            } else {
+                ui.messages.takeLast(4).forEach { m ->
+                    val who = if (m.sender == Sender.User) "তুমি" else "Moya"
+                    val color = if (m.sender == Sender.User) MoyaText else MoyaTextDim
+                    Text(
+                        text = "$who: ${m.text}",
+                        color = color,
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
