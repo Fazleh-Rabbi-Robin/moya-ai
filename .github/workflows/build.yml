@@ -23,6 +23,14 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Download offline wake word model (not stored in git)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 -o /tmp/vosk.zip https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip
+          unzip -q /tmp/vosk.zip -d /tmp/vosk
+          mv /tmp/vosk/vosk-model-small-en-in-0.4 app/src/main/assets/vosk-model
+          ls app/src/main/assets/vosk-model
+
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --stacktrace
 

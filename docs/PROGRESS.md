@@ -63,3 +63,11 @@ free-tier content to improve its products. Settings use SharedPreferences for no
 - Memories go to the AI as plain facts (not instructions) to resolve names and style.
 - Last 40 chat messages are kept on the phone across restarts; "Clear" wipes them.
 - Storage: private JSON in app storage (no backup, not uploaded except as prompt text to Gemini). Room is not used yet; the MemoryStore interface allows swapping later.
+
+## Wake word (v0.7.0, experimental)
+- Say "Raya" (or "Moya") and Moya starts listening, with a short beep. Works while the floating bubble is on.
+- Offline detector (Vosk, small Indian-English model, ~36 MB). Audio never leaves the phone.
+- Needs the mic: it pauses while Moya listens, thinks or speaks, then resumes.
+- Names are editable in Settings. Similar-sounding words (riya, rhea, raja) also match.
+- Why not Porcupine: its free tier ended on 30 Jun 2026.
+- Known limits: can mishear (false wakes or misses), uses more battery, not restarted after reboot.

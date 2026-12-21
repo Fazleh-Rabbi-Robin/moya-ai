@@ -88,10 +88,15 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var bubbleOn by remember { mutableStateOf(BubbleService.running) }
-    LaunchedEffect(resumeTick) {
-        repeat(6) {
+    var wakeStatus by remember { mutableStateOf(BubbleService.wakeStatus) }
+    val bubblePrefs = remember { BubblePrefs(context) }
+    var wakeOn by remember { mutableStateOf(bubblePrefs.wakeEnabled) }
+    var wordsInput by remember { mutableStateOf(bubblePrefs.wakeWords) }
+    LaunchedEffect(Unit) {
+        while (true) {
             bubbleOn = BubbleService.running
-            delay(500)
+            wakeStatus = BubbleService.wakeStatus
+            delay(1000)
         }
     }
     val canDraw = remember(resumeTick) { Settings.canDrawOverlays(context) }
@@ -306,6 +311,55 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
                 } else {
                     ActionPill(label = "Bubble চালু করো", onClick = { enableBubble() })
                 }
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Wake word: " + when {
+                        !wakeOn -> "বন্ধ"
+                        wakeStatus.isBlank() -> "চালু (Bubble চালু হলে কাজ করবে)"
+                        else -> wakeStatus
+                    },
+                    color = MoyaText,
+                    fontSize = 13.sp,
+                )
+                Text(
+                    text = "\"Raya\" বললে Moya নিজে শুনতে শুরু করবে। Phone-এই চলে, audio কোথাও যায় না। Battery বেশি খরচ হতে পারে, আর কখনো ভুল শুনে জেগে উঠতে পারে।",
+                    color = MoyaTextDim,
+                    fontSize = 12.sp,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ActionPill(
+                    label = if (wakeOn) "Wake word বন্ধ করো" else "Wake word চালু করো",
+                    onClick = {
+                        wakeOn = !wakeOn
+                        bubblePrefs.wakeEnabled = wakeOn
+                        if (wakeOn && !bubbleOn) enableBubble() else BubbleService.refresh(context)
+                    },
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = wordsInput,
+                    onValueChange = { wordsInput = it },
+                    label = { Text("Wake নামগুলো (comma দিয়ে, English অক্ষরে)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionPill(
+                        label = "Save names",
+                        onClick = {
+                            bubblePrefs.wakeWords = wordsInput
+                            BubbleService.refresh(context)
+                        },
+                    )
+                    ActionPill(
+                        label = "Reset",
+                        onClick = {
+                            bubblePrefs.wakeWords = com.robin.moya.services.wake.WakeMatcher.DEFAULT_WORDS.joinToString(", ")
+                            wordsInput = bubblePrefs.wakeWords
+                            BubbleService.refresh(context)
+                        },
+                    )
+                }
             }
 
             SettingRow("Bluetooth", "Headset mic and audio output", "Phase 7")
@@ -407,7 +461,7 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Moya AI v0.6.0 (Phase 6 memory)",
+                text = "Moya AI v0.7.0 (wake word)",
                 color = MoyaTextDim,
                 fontSize = 12.sp,
             )

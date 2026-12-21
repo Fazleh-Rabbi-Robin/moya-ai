@@ -35,6 +35,11 @@ import com.robin.moya.features.bubble.bubbleCaption
 import com.robin.moya.features.bubble.bubbleMode
 import com.robin.moya.features.voice.VoiceUiState
 import com.robin.moya.features.voice.VoiceViewModel
+import com.robin.moya.domain.models.VoiceState
+import com.robin.moya.services.wake.WakeMatcher
+import com.robin.moya.services.wake.WakeWordListener
+import android.media.AudioManager
+import android.media.ToneGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +66,11 @@ class BubbleService : Service() {
     private var panelAdded = false
     private var last = VoiceUiState()
     private val hidePanel = Runnable { removePanel() }
+    private var wake: WakeWordListener? = null
+    private val wakeStart = Runnable {
+        val idle = last.voice == VoiceState.Idle || last.voice == VoiceState.Error
+        if (BubblePrefs(this).wakeEnabled && idle) wake?.start()
+    }
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 
@@ -77,6 +87,12 @@ class BubbleService : Service() {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         vm = MoyaRuntime.voice(this)
         buildViews()
+        wake = WakeWordListener(
+            context = this,
+            words = { WakeMatcher.parseWords(BubblePrefs(this).wakeWords) },
+            onWake = { onWakeHeard() },
+            onStatus = { wakeStatus = it },
+        )
         vm.ui.onEach {
             last = it
             render(it)
@@ -87,6 +103,9 @@ class BubbleService : Service() {
         if (intent?.action == ACTION_STOP) {
             BubblePrefs(this).enabled = false
             stopSelf()
+        } else if (intent?.action == ACTION_REFRESH && ::vm.isInitialized) {
+            wake?.stop()
+            render(last)
         }
         return START_NOT_STICKY
     }
@@ -94,6 +113,9 @@ class BubbleService : Service() {
     override fun onDestroy() {
         running = false
         handler.removeCallbacks(hidePanel)
+        handler.removeCallbacks(wakeStart)
+        wake?.release()
+        wakeStatus = ""
         scope.cancel()
         if (::wm.isInitialized) {
             if (panelAdded) runCatching { wm.removeView(panel) }
@@ -120,7 +142,7 @@ class BubbleService : Service() {
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_moya)
             .setContentTitle("Moya চালু আছে")
-            .setContentText("ভাসমান mic চাপলেই Moya শুনবে")
+            .setContentText(if (BubblePrefs(this).wakeEnabled) "\"Raya\" বললে বা mic চাপলে Moya শুনবে" else "ভাসমান mic চাপলেই Moya শুনবে")
             .setContentIntent(open)
             .addAction(0, "Bubble বন্ধ করো", stop)
             .setOngoing(true)
@@ -243,7 +265,33 @@ class BubbleService : Service() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    private fun onWakeHeard() {
+        try {
+            ToneGenerator(AudioManager.STREAM_MUSIC, 70).startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+        } catch (e: Exception) {
+            // no beep is fine
+        }
+        handler.postDelayed({ if (last.voice == VoiceState.Idle || last.voice == VoiceState.Error) vm.onMicTapped() }, 250)
+    }
+
+    private fun syncWake(ui: VoiceUiState) {
+        handler.removeCallbacks(wakeStart)
+        if (!BubblePrefs(this).wakeEnabled) {
+            wake?.stop()
+            wakeStatus = "বন্ধ"
+            return
+        }
+        val idle = ui.voice == VoiceState.Idle || ui.voice == VoiceState.Error
+        if (idle) {
+            handler.postDelayed(wakeStart, 700)
+        } else {
+            wake?.stop()
+            wakeStatus = "বিরতি (Moya কাজ করছে)"
+        }
+    }
+
     private fun render(ui: VoiceUiState) {
+        syncWake(ui)
         orb.mode = bubbleMode(ui.voice)
         val text = bubbleCaption(ui)
         handler.removeCallbacks(hidePanel)
@@ -293,6 +341,17 @@ class BubbleService : Service() {
         private const val CHANNEL = "moya_bubble"
         private const val NOTIF_ID = 41
         private const val ACTION_STOP = "com.robin.moya.BUBBLE_STOP"
+        private const val ACTION_REFRESH = "com.robin.moya.BUBBLE_REFRESH"
+
+        @Volatile
+        var wakeStatus: String = ""
+
+        /** Re-read wake word settings in a running bubble. */
+        fun refresh(context: Context) {
+            if (running) {
+                context.startService(Intent(context, BubbleService::class.java).setAction(ACTION_REFRESH))
+            }
+        }
 
         @Volatile
         var running = false
