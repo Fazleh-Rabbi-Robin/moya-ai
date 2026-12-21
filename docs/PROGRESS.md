@@ -48,3 +48,10 @@ free-tier content to improve its products. Settings use SharedPreferences for no
 - Reply drafts are only copied. Moya never sends a message.
 - Safety: https only, no credentials in URLs, no intents or file links; unknown apps are reported, not guessed.
 - Tests: AppMatcher, SafeUrl, and ViewModel run/fail/no-tap-no-run.
+
+## Phase 4b — Floating bubble (v0.5.0)
+- A small mic bubble floats over other apps (Settings → Floating bubble). Tap = talk, drag = move, long-press = open Moya.
+- Foreground service (microphone type) + "Display over other apps" permission. The mic is only used after a tap.
+- Open actions (app, website, settings) now run automatically; copy/draft actions need a tap on the button next to the bubble caption.
+- App screen and bubble share one brain (MoyaRuntime), so conversation context carries across.
+- Known limits: not restarted after phone reboot; HiOS may need "pop-up windows in background" allowed for apps to open from the bubble.

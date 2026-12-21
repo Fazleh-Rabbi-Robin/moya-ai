@@ -1,6 +1,21 @@
 package com.robin.moya.features.settings
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.activity.ComponentActivity
+import kotlinx.coroutines.delay
+import com.robin.moya.data.preferences.BubblePrefs
+import com.robin.moya.services.bubble.BubbleService
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +73,73 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
     var modelInput by remember { mutableStateOf(ui.model) }
 
     LaunchedEffect(Unit) { viewModel.refreshStatus() }
+
+    // Floating bubble state
+    val lifecycleOwner = context as ComponentActivity
+    var resumeTick by remember { mutableIntStateOf(0) }
+    var wantsBubble by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var bubbleOn by remember { mutableStateOf(BubbleService.running) }
+    LaunchedEffect(resumeTick) {
+        repeat(6) {
+            bubbleOn = BubbleService.running
+            delay(500)
+        }
+    }
+    val canDraw = remember(resumeTick) { Settings.canDrawOverlays(context) }
+    val micGranted = remember(resumeTick) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    fun continueEnable() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        if (!Settings.canDrawOverlays(context)) {
+            wantsBubble = true
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+                )
+            }
+            return
+        }
+        wantsBubble = false
+        BubbleService.start(context)
+        resumeTick++
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        continueEnable()
+    }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) continueEnable()
+    }
+
+    fun enableBubble() {
+        if (!micGranted) {
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED && Settings.canDrawOverlays(context)
+        ) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            continueEnable()
+        }
+    }
+
+    LaunchedEffect(resumeTick) {
+        // Back from the "Display over other apps" screen: finish turning the bubble on.
+        if (wantsBubble && Settings.canDrawOverlays(context)) enableBubble()
+    }
 
     Column(
         modifier = Modifier
@@ -197,6 +279,33 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
                 )
             }
 
+            SettingBlock(
+                title = "Floating bubble",
+                subtitle = "অন্য app-এর ওপরেও ভাসমান mic। চাপলে Moya শুনবে, drag করলে সরবে, চেপে ধরলে Moya খুলবে।",
+            ) {
+                Text(
+                    text = when {
+                        bubbleOn -> "Bubble: চালু ✓"
+                        !canDraw -> "Bubble: বন্ধ (\"Display over other apps\" permission লাগবে)"
+                        else -> "Bubble: বন্ধ"
+                    },
+                    color = MoyaText,
+                    fontSize = 13.sp,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                if (bubbleOn) {
+                    ActionPill(
+                        label = "Bubble বন্ধ করো",
+                        onClick = {
+                            BubbleService.stop(context)
+                            resumeTick++
+                        },
+                    )
+                } else {
+                    ActionPill(label = "Bubble চালু করো", onClick = { enableBubble() })
+                }
+            }
+
             SettingRow("Bluetooth", "Headset mic and audio output", "Phase 7")
             SettingRow(
                 title = "Notification access",
@@ -222,7 +331,7 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Moya AI v0.4.1 (Phase 4)",
+                text = "Moya AI v0.5.0 (Phase 4 + bubble)",
                 color = MoyaTextDim,
                 fontSize = 12.sp,
             )
