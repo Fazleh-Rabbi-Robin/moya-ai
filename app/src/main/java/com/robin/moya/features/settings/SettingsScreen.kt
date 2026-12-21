@@ -130,6 +130,15 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
         if (granted) continueEnable()
     }
 
+    val callPerms = remember(resumeTick) {
+        listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE).all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+    val callLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        resumeTick++
+    }
+
     fun enableBubble() {
         if (!micGranted) {
             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -362,6 +371,30 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
                 }
             }
 
+            SettingBlock(
+                title = "Calls & unlock",
+                subtitle = "\"Robin কে call করো\" বললে contact খুঁজে সরাসরি call করবে। " +
+                    "Phone lock থাকলে \"unlock করো\" বললে unlock screen আনবে, কিন্তু fingerprint বা PIN তোমাকেই দিতে হবে। " +
+                    "Android কোনো app-কে lock খুলতে দেয় না।",
+            ) {
+                Text(
+                    text = if (callPerms) "Contacts ও Call permission: দেওয়া আছে ✓" else "Contacts ও Call permission: দেওয়া নেই",
+                    color = MoyaText,
+                    fontSize = 13.sp,
+                )
+                if (!callPerms) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ActionPill(
+                        label = "Permission দাও",
+                        onClick = {
+                            callLauncher.launch(
+                                arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE),
+                            )
+                        },
+                    )
+                }
+            }
+
             SettingRow("Bluetooth", "Headset mic and audio output", "Phase 7")
             SettingRow(
                 title = "Notification access",
@@ -461,7 +494,7 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Moya AI v0.7.0 (wake word)",
+                text = "Moya AI v0.8.0 (hands-free)",
                 color = MoyaTextDim,
                 fontSize = 12.sp,
             )

@@ -96,6 +96,8 @@ object BrainParser {
                     ?.let { ProposedAction.Remember(it) }
                 "forget" -> obj.str("text")?.takeIf { it.length in 2..60 }
                     ?.let { ProposedAction.Forget(it) }
+                "call_contact" -> obj.str("name")?.takeIf { it.length <= 60 }?.let { ProposedAction.CallContact(it) }
+                "unlock_screen" -> ProposedAction.UnlockScreen
                 "cancel_task" -> ProposedAction.CancelTask
                 else -> null
             }

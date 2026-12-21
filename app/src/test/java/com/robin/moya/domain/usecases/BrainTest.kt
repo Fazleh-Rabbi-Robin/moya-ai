@@ -183,3 +183,17 @@ class MemoryActionParsingTest {
         assertTrue(!MoyaBrain.buildSystemPrompt(TaskState()).contains("REMEMBERED about the user"))
     }
 }
+
+class CallActionParsingTest {
+    @Test fun callAndUnlockAreParsed() {
+        val raw = """{"speech":"ok","actions":[{"type":"call_contact","name":"Robin"},{"type":"unlock_screen"}]}"""
+        assertEquals(
+            listOf<ProposedAction>(ProposedAction.CallContact("Robin"), ProposedAction.UnlockScreen),
+            BrainParser.parse(raw, TaskState()).actions,
+        )
+    }
+
+    @Test fun callWithoutNameIsDropped() {
+        assertTrue(BrainParser.parse("""{"speech":"x","actions":[{"type":"call_contact"}]}""", TaskState()).actions.isEmpty())
+    }
+}

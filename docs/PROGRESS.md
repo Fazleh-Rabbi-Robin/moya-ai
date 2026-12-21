@@ -71,3 +71,10 @@ free-tier content to improve its products. Settings use SharedPreferences for no
 - Names are editable in Settings. Similar-sounding words (riya, rhea, raja) also match.
 - Why not Porcupine: its free tier ended on 30 Jun 2026.
 - Known limits: can mishear (false wakes or misses), uses more battery, not restarted after reboot.
+
+## Hands-free (v0.8.0)
+- After "Raya", Moya keeps listening for follow-ups on its own (up to 6 turns) and goes back to sleep quietly after silence.
+- When Moya asks a question (which contact? which app?) it listens for the answer without a tap.
+- "Robin ke call koro": looks up contacts (Bangla or English spelling, sounds-like matching) and calls directly. Asks "which one?" if two match.
+- "unlock koro": wakes the screen and shows the phone's own unlock prompt. Android does not let any app bypass a PIN, pattern or fingerprint, and Moya never stores a PIN.
+- New permissions: contacts, phone call (asked from Settings → Calls & unlock).

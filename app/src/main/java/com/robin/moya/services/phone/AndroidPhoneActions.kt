@@ -5,7 +5,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
 import android.net.Uri
+import androidx.core.content.ContextCompat
+import com.robin.moya.MainActivity
+import com.robin.moya.domain.usecases.Contact
+import com.robin.moya.domain.usecases.ContactMatch
+import com.robin.moya.domain.usecases.ContactMatcher
 import android.provider.Settings
 import com.robin.moya.domain.interfaces.ActionResult
 import com.robin.moya.domain.interfaces.PhoneActions
@@ -27,6 +35,8 @@ class AndroidPhoneActions(private val context: Context) : PhoneActions {
                 action.text,
                 "Draft copy হয়েছে ✓ ${action.recipient}-এর chat-এ paste করে নিজে Send দাও।",
             )
+            is ProposedAction.CallContact -> call(action.name)
+            ProposedAction.UnlockScreen -> unlock()
             is ProposedAction.Remember, is ProposedAction.Forget -> ActionResult(false, "Memory action এখানে চলে না।")
             ProposedAction.CancelTask -> ActionResult(true, "")
         }
@@ -87,5 +97,61 @@ class AndroidPhoneActions(private val context: Context) : PhoneActions {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Moya", text))
         return ActionResult(true, okMessage)
+    }
+
+    private fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun readContacts(): List<Contact> {
+        val result = LinkedHashMap<String, Pair<String, Int>>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.TYPE,
+        )
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null, null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(0)?.trim().orEmpty()
+                val number = c.getString(1)?.trim().orEmpty()
+                if (name.isEmpty() || number.isEmpty()) continue
+                val isMobile = c.getInt(2) == ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE
+                val old = result[name]
+                if (old == null || (isMobile && old.second != ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)) {
+                    result[name] = number to c.getInt(2)
+                }
+            }
+        }
+        return result.map { Contact(it.key, it.value.first) }
+    }
+
+    private fun call(name: String): ActionResult {
+        if (!granted(Manifest.permission.READ_CONTACTS)) {
+            return ActionResult(false, "Contacts permission দেওয়া নেই। Moya Settings-এ Calls অংশ থেকে দাও।")
+        }
+        return when (val m = ContactMatcher.match(name, readContacts())) {
+            ContactMatch.NotFound -> ActionResult(false, "$name নামে কাউকে পেলাম না।")
+            is ContactMatch.Ambiguous -> ActionResult(false, "কোনটা: ${m.names.joinToString(" না ")}?")
+            is ContactMatch.Found -> {
+                val uri = Uri.fromParts("tel", m.contact.number, null)
+                if (granted(Manifest.permission.CALL_PHONE)) {
+                    launch(Intent(Intent.ACTION_CALL, uri))
+                    ActionResult(true, "${m.contact.name}-কে call করছি।")
+                } else {
+                    launch(Intent(Intent.ACTION_DIAL, uri))
+                    ActionResult(true, "Dialer খুলেছি, call বাটন চাপো।")
+                }
+            }
+        }
+    }
+
+    private fun unlock(): ActionResult {
+        launch(
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_UNLOCK, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+        return ActionResult(true, "Unlock screen আনছি।")
     }
 }

@@ -69,9 +69,10 @@ private class FakeSettings : AppSettings {
 private class FakePhone : PhoneActions {
     val ran = mutableListOf<ProposedAction>()
     var ok = true
+    var failMessage = "হয়নি"
     override fun run(action: ProposedAction): ActionResult {
         ran += action
-        return ActionResult(ok, if (ok) "হয়েছে" else "হয়নি")
+        return ActionResult(ok, if (ok) "হয়েছে" else failMessage)
     }
 }
 
@@ -377,5 +378,68 @@ class VoiceViewModelTest {
         assertEquals(1, v.ui.value.memories.size)
         v.deleteMemory(id)
         assertTrue(v.ui.value.memories.isEmpty())
+    }
+
+    @Test
+    fun wakeStartsListeningAndKeepsListeningForFollowUp() {
+        brain.next = BrainReply("WhatsApp খুলছি।", listOf(ProposedAction.OpenApp("WhatsApp")), TaskState())
+        vm.onWakeTriggered()
+        assertEquals(VoiceState.Listening, vm.ui.value.voice)
+        stt.listener!!.onFinal("whatsapp kholo")
+        tts.onDone!!.invoke()
+        // Moya listens again by itself, no tap and no second "Raya".
+        assertEquals(VoiceState.Listening, vm.ui.value.voice)
+        assertEquals(2, stt.started)
+    }
+
+    @Test
+    fun silenceAfterFollowUpGoesBackToIdleQuietly() {
+        brain.next = BrainReply("ok", emptyList(), TaskState())
+        vm.onWakeTriggered()
+        stt.listener!!.onFinal("hi")
+        tts.onDone!!.invoke()
+        stt.listener!!.onError("কিছু শুনতে পাইনি", "no match")
+        assertEquals(VoiceState.Idle, vm.ui.value.voice)
+        assertEquals(null, vm.ui.value.message)
+    }
+
+    @Test
+    fun tappingTheMicIsNotHandsFree() {
+        brain.next = BrainReply("ok", emptyList(), TaskState())
+        vm.onMicTapped()
+        stt.listener!!.onFinal("hi")
+        tts.onDone!!.invoke()
+        assertEquals(VoiceState.Idle, vm.ui.value.voice)
+        assertEquals(1, stt.started)
+    }
+
+    @Test
+    fun clarificationQuestionListensForTheAnswer() {
+        brain.next = BrainReply("কোন Robin?", emptyList(), TaskState(), needsClarification = true)
+        vm.onMicTapped()
+        stt.listener!!.onFinal("Robin ke call koro")
+        tts.onDone!!.invoke()
+        assertEquals(VoiceState.Listening, vm.ui.value.voice)
+    }
+
+    @Test
+    fun failedCallQuestionListensForTheAnswer() {
+        phone.ok = false
+        phone.failMessage = "কোনটা: Robin Ahmed না Robin Khan?"
+        brain.next = BrainReply("ok", listOf(ProposedAction.CallContact("Robin")), TaskState())
+        vm.onMicTapped()
+        stt.listener!!.onFinal("Robin ke call koro")
+        assertEquals("কোনটা: Robin Ahmed না Robin Khan?", tts.spoken.last())
+        tts.onDone!!.invoke()
+        assertEquals(VoiceState.Listening, vm.ui.value.voice)
+    }
+
+    @Test
+    fun callAndUnlockRunWithoutATap() {
+        brain.next = BrainReply("ok", listOf(ProposedAction.CallContact("Mom")), TaskState())
+        vm.onMicTapped()
+        stt.listener!!.onFinal("Mom ke call koro")
+        assertEquals(listOf<ProposedAction>(ProposedAction.CallContact("Mom")), phone.ran)
+        assertTrue(vm.ui.value.pendingActions.isEmpty())
     }
 }

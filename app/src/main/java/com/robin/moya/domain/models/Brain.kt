@@ -82,6 +82,18 @@ sealed interface ProposedAction {
         override val autoRun: Boolean get() = true
     }
 
+    /** Calls a saved contact by name. Runs right away: the person asked for it out loud. */
+    data class CallContact(val name: String) : ProposedAction {
+        override val label: String get() = "$name-কে call করবো"
+        override val autoRun: Boolean get() = true
+    }
+
+    /** Wakes the screen and shows the phone's own unlock prompt. The person still unlocks it themselves. */
+    data object UnlockScreen : ProposedAction {
+        override val label: String get() = "Unlock screen আনবো"
+        override val autoRun: Boolean get() = true
+    }
+
     data object CancelTask : ProposedAction {
         override val label: String get() = "Task বাতিল"
     }

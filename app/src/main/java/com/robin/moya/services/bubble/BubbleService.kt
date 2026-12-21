@@ -271,7 +271,7 @@ class BubbleService : Service() {
         } catch (e: Exception) {
             // no beep is fine
         }
-        handler.postDelayed({ if (last.voice == VoiceState.Idle || last.voice == VoiceState.Error) vm.onMicTapped() }, 250)
+        handler.postDelayed({ vm.onWakeTriggered() }, 250)
     }
 
     private fun syncWake(ui: VoiceUiState) {

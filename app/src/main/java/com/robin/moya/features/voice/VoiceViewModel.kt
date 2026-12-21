@@ -80,7 +80,23 @@ class VoiceViewModel(
     private var speakId = 0
     private var processingJob: Job? = null
 
+    /** True while Moya keeps listening for follow-ups on its own (after "Raya" or after asking a question). */
+    private var handsFree = false
+    private var followUpTurns = 0
+    private var inFollowUpWindow = false
+
+    /** The wake word was heard: start listening without a tap and keep the conversation going. */
+    fun onWakeTriggered() {
+        val v = _ui.value.voice
+        if (v == VoiceState.Idle || v == VoiceState.Error) {
+            handsFree = true
+            followUpTurns = 0
+            startListening()
+        }
+    }
+
     fun onMicTapped() {
+        handsFree = false
         when (_ui.value.voice) {
             VoiceState.Listening -> stt.stop()
             VoiceState.Speaking -> stopSpeaking()
@@ -90,6 +106,7 @@ class VoiceViewModel(
     }
 
     fun stopSpeaking() {
+        handsFree = false
         speakId++
         tts.stop()
         _ui.update { it.copy(voice = VoiceState.Idle) }
@@ -220,7 +237,8 @@ class VoiceViewModel(
         }
     }
 
-    private fun startListening() {
+    private fun startListening(followUp: Boolean = false) {
+        inFollowUpWindow = followUp
         speakId++
         tts.stop()
         _ui.update { it.copy(voice = VoiceState.Listening, partialText = "", message = null) }
@@ -232,10 +250,21 @@ class VoiceViewModel(
                 }
 
                 override fun onFinal(text: String) {
+                    if (inFollowUpWindow && text.isBlank()) {
+                        endHandsFree()
+                        return
+                    }
+                    inFollowUpWindow = false
                     handleUserText(text)
                 }
 
                 override fun onError(message: String, debug: String) {
+                    if (inFollowUpWindow) {
+                        // Nobody spoke after Moya's answer: quietly go back to sleep.
+                        endHandsFree()
+                        return
+                    }
+                    handsFree = false
                     _ui.update {
                         it.copy(
                             voice = VoiceState.Error,
@@ -247,6 +276,12 @@ class VoiceViewModel(
                 }
             },
         )
+    }
+
+    private fun endHandsFree() {
+        handsFree = false
+        inFollowUpWindow = false
+        _ui.update { it.copy(voice = VoiceState.Idle, partialText = "", message = null) }
     }
 
     private fun handleUserText(text: String) {
@@ -278,6 +313,7 @@ class VoiceViewModel(
             var proposals = reply.actions.filterNot { it is ProposedAction.CancelTask }
             var speech = reply.speech
             var runNote: String? = null
+            var askedBack = reply.needsClarification
             // Memory actions run first: the person asked for them out loud and can undo them in Settings.
             val memoryActions = proposals.filter { it is ProposedAction.Remember || it is ProposedAction.Forget }
             if (!cancelled && !reply.failed) {
@@ -313,7 +349,12 @@ class VoiceViewModel(
                 } else {
                     speech = result.message
                     runNote = result.message
+                    if (result.message.trimEnd().endsWith("?")) askedBack = true
                 }
+            }
+            if (askedBack && !reply.failed) {
+                handsFree = true
+                followUpTurns = followUpTurns.coerceAtMost(MAX_FOLLOW_UPS - 1)
             }
             _ui.update {
                 it.copy(
@@ -330,7 +371,9 @@ class VoiceViewModel(
                 )
             }
             historyStore.save(_ui.value.messages)
-            speak(speech)
+            val keepListening = handsFree && !reply.failed && followUpTurns < MAX_FOLLOW_UPS
+            if (keepListening) followUpTurns++ else handsFree = false
+            speak(speech, thenListen = keepListening)
         }
     }
 
@@ -340,7 +383,7 @@ class VoiceViewModel(
         _ui.update { it.copy(voice = VoiceState.Idle, message = "বাতিল করলাম।") }
     }
 
-    private fun speak(text: String) {
+    private fun speak(text: String, thenListen: Boolean = false) {
         val id = ++speakId
         _ui.update { it.copy(voice = VoiceState.Speaking) }
         tts.speak(
@@ -348,10 +391,13 @@ class VoiceViewModel(
             language = VoiceLanguage.detect(text),
             speed = _ui.value.speechRate,
             onDone = {
-                if (id == speakId) _ui.update { it.copy(voice = VoiceState.Idle) }
+                if (id == speakId) {
+                    if (thenListen) startListening(followUp = true) else _ui.update { it.copy(voice = VoiceState.Idle) }
+                }
             },
             onError = { msg ->
                 if (id == speakId) {
+                    handsFree = false
                     _ui.update { it.copy(voice = VoiceState.Idle, message = msg, lastError = "tts: $msg") }
                 }
             },
@@ -365,6 +411,7 @@ class VoiceViewModel(
 
     private companion object {
         const val MAX_MESSAGES = 50
+        const val MAX_FOLLOW_UPS = 6
 
         fun hintFor(key: String): String =
             if (key.isBlank()) "" else "••••" + key.trim().takeLast(4)
