@@ -160,3 +160,26 @@ class MoyaBrainTest {
         assertEquals(Sender.User, sent.first().sender)
     }
 }
+
+class MemoryActionParsingTest {
+    @Test fun rememberAndForgetAreParsed() {
+        val raw = """{"speech":"ok","actions":[{"type":"remember","text":"Robin আমার client"},{"type":"forget","text":"Robin"}],"task_state":{}}"""
+        val reply = BrainParser.parse(raw, TaskState())
+        assertEquals(
+            listOf<ProposedAction>(ProposedAction.Remember("Robin আমার client"), ProposedAction.Forget("Robin")),
+            reply.actions,
+        )
+    }
+
+    @Test fun oversizedRememberIsDropped() {
+        val raw = """{"speech":"ok","actions":[{"type":"remember","text":"${"a".repeat(300)}"}]}"""
+        assertTrue(BrainParser.parse(raw, TaskState()).actions.isEmpty())
+    }
+
+    @Test fun memoriesGoIntoPromptAsData() {
+        val prompt = MoyaBrain.buildSystemPrompt(TaskState(), listOf("Robin আমার client"))
+        assertTrue(prompt.contains("REMEMBERED about the user"))
+        assertTrue(prompt.contains("- Robin আমার client"))
+        assertTrue(!MoyaBrain.buildSystemPrompt(TaskState()).contains("REMEMBERED about the user"))
+    }
+}

@@ -92,6 +92,10 @@ object BrainParser {
                 }
                 "copy_text" -> obj.str("text")?.takeIf { it.length <= MAX_TEXT }
                     ?.let { ProposedAction.CopyText(it) }
+                "remember" -> obj.str("text")?.takeIf { it.length <= MemoryRules.MAX_LENGTH }
+                    ?.let { ProposedAction.Remember(it) }
+                "forget" -> obj.str("text")?.takeIf { it.length in 2..60 }
+                    ?.let { ProposedAction.Forget(it) }
                 "cancel_task" -> ProposedAction.CancelTask
                 else -> null
             }

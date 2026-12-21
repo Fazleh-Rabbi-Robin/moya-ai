@@ -1,6 +1,9 @@
 package com.robin.moya.core
 
 import android.content.Context
+import com.robin.moya.data.memory.JsonHistoryStore
+import com.robin.moya.data.memory.JsonMemoryStore
+import com.robin.moya.data.memory.PrefsTextSlot
 import com.robin.moya.data.preferences.SharedPrefsSettings
 import com.robin.moya.domain.usecases.MoyaBrain
 import com.robin.moya.features.voice.VoiceViewModel
@@ -18,12 +21,15 @@ object MoyaRuntime {
         voice?.let { return it }
         val app = context.applicationContext
         val settings = SharedPrefsSettings(app)
+        val memory = JsonMemoryStore(PrefsTextSlot(app, "memory"))
         val created = VoiceViewModel(
             stt = AndroidSpeechToText(app),
             tts = AndroidTextToSpeech(app),
-            brain = MoyaBrain(GeminiProvider(settings)),
+            brain = MoyaBrain(GeminiProvider(settings)) { memory.all().map { it.text } },
             settings = settings,
             phone = AndroidPhoneActions(app),
+            memory = memory,
+            history = JsonHistoryStore(PrefsTextSlot(app, "history")),
         )
         voice = created
         return created

@@ -71,6 +71,8 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
     val ui by viewModel.ui.collectAsState()
     var keyInput by remember { mutableStateOf("") }
     var modelInput by remember { mutableStateOf(ui.model) }
+    var memInput by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(Unit) { viewModel.refreshStatus() }
 
@@ -317,7 +319,81 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
                     )
                 },
             )
-            SettingRow("Memory", "View, edit and delete what Moya remembers", "Phase 6")
+            SettingBlock(
+                title = "Memory",
+                subtitle = "Moya যা মনে রাখে। বলো: \"মনে রাখো, Robin আমার client\"। Password, PIN, OTP কখনো save হয় না।",
+            ) {
+                if (ui.memories.isEmpty()) {
+                    Text(text = "এখনো কিছু নেই।", color = MoyaTextDim, fontSize = 13.sp)
+                }
+                ui.memories.forEach { m ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = m.text,
+                            color = MoyaText,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    editingId = m.id
+                                    memInput = m.text
+                                },
+                        )
+                        Text(
+                            text = "✕",
+                            color = MoyaTextDim,
+                            fontSize = 16.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    viewModel.deleteMemory(m.id)
+                                    if (editingId == m.id) {
+                                        editingId = null
+                                        memInput = ""
+                                    }
+                                }
+                                .padding(start = 12.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = memInput,
+                    onValueChange = { memInput = it },
+                    label = { Text(if (editingId != null) "Edit করো" else "নতুন কিছু মনে রাখাও") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionPill(
+                        label = if (editingId != null) "Update" else "Add",
+                        onClick = {
+                            val id = editingId
+                            if (id != null) viewModel.updateMemory(id, memInput) else viewModel.addMemory(memInput)
+                            editingId = null
+                            memInput = ""
+                        },
+                    )
+                    if (editingId != null) {
+                        ActionPill(label = "Cancel", onClick = {
+                            editingId = null
+                            memInput = ""
+                        })
+                    }
+                    if (ui.memories.isNotEmpty() && editingId == null) {
+                        ActionPill(label = "সব মুছে ফেলো", onClick = viewModel::clearMemories)
+                    }
+                }
+                val note = ui.memoryNote
+                if (note != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(text = note, color = MoyaTextDim, fontSize = 12.sp)
+                }
+            }
             SettingRow(
                 "Privacy",
                 "Backups off. Notification text is never saved permanently.",
@@ -331,7 +407,7 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Moya AI v0.5.0 (Phase 4 + bubble)",
+                text = "Moya AI v0.6.0 (Phase 6 memory)",
                 color = MoyaTextDim,
                 fontSize = 12.sp,
             )

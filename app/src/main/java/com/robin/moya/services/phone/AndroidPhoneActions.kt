@@ -27,6 +27,7 @@ class AndroidPhoneActions(private val context: Context) : PhoneActions {
                 action.text,
                 "Draft copy হয়েছে ✓ ${action.recipient}-এর chat-এ paste করে নিজে Send দাও।",
             )
+            is ProposedAction.Remember, is ProposedAction.Forget -> ActionResult(false, "Memory action এখানে চলে না।")
             ProposedAction.CancelTask -> ActionResult(true, "")
         }
     } catch (e: ActivityNotFoundException) {

@@ -55,3 +55,11 @@ free-tier content to improve its products. Settings use SharedPreferences for no
 - Open actions (app, website, settings) now run automatically; copy/draft actions need a tap on the button next to the bubble caption.
 - App screen and bubble share one brain (MoyaRuntime), so conversation context carries across.
 - Known limits: not restarted after phone reboot; HiOS may need "pop-up windows in background" allowed for apps to open from the bubble.
+
+## Phase 6 — Memory (v0.6.0)
+- Moya remembers facts only when asked ("mone rakho …") and forgets on request ("bhule jao …").
+- Settings → Memory: view, edit, delete one, or delete all. Manual add too.
+- Never stored: passwords, PINs, OTPs, card/bank/ID-like numbers (8+ digits), secrets. Refused out loud.
+- Memories go to the AI as plain facts (not instructions) to resolve names and style.
+- Last 40 chat messages are kept on the phone across restarts; "Clear" wipes them.
+- Storage: private JSON in app storage (no backup, not uploaded except as prompt text to Gemini). Room is not used yet; the MemoryStore interface allows swapping later.

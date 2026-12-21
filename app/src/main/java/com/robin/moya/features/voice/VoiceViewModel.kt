@@ -4,11 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.robin.moya.domain.interfaces.AppSettings
 import com.robin.moya.domain.interfaces.ConversationBrain
+import com.robin.moya.domain.interfaces.HistoryStore
+import com.robin.moya.domain.interfaces.MemoryResult
+import com.robin.moya.domain.interfaces.MemoryStore
+import com.robin.moya.domain.interfaces.NoHistory
+import com.robin.moya.domain.interfaces.NoMemory
 import com.robin.moya.domain.interfaces.NoPhoneActions
 import com.robin.moya.domain.interfaces.PhoneActions
 import com.robin.moya.domain.interfaces.SpeechToText
 import com.robin.moya.domain.interfaces.TextToSpeechEngine
 import com.robin.moya.domain.models.ChatMessage
+import com.robin.moya.domain.models.MemoryEntry
 import com.robin.moya.domain.models.ProposedAction
 import com.robin.moya.domain.models.Sender
 import com.robin.moya.domain.models.TaskState
@@ -43,6 +49,8 @@ data class VoiceUiState(
     val model: String = "",
     val aiTesting: Boolean = false,
     val aiTestResult: String? = null,
+    val memories: List<MemoryEntry> = emptyList(),
+    val memoryNote: String? = null,
 )
 
 class VoiceViewModel(
@@ -51,6 +59,8 @@ class VoiceViewModel(
     private val brain: ConversationBrain,
     private val settings: AppSettings,
     private val phone: PhoneActions = NoPhoneActions,
+    private val memory: MemoryStore = NoMemory,
+    private val history: HistoryStore = NoHistory,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(
@@ -60,6 +70,8 @@ class VoiceViewModel(
             model = settings.model,
             hasApiKey = settings.apiKey.isNotBlank(),
             apiKeyHint = hintFor(settings.apiKey),
+            messages = history.load().takeLast(MAX_MESSAGES),
+            memories = memory.all(),
         ),
     )
     val ui: StateFlow<VoiceUiState> = _ui.asStateFlow()
@@ -129,6 +141,36 @@ class VoiceViewModel(
                 pendingActions = emptyList(),
             )
         }
+        history.save(emptyList())
+    }
+
+    fun addMemory(text: String) {
+        val note = when (memory.add(text)) {
+            is MemoryResult.Saved -> "Save হয়েছে ✓"
+            MemoryResult.Duplicate -> "এটা আগে থেকেই আছে।"
+            MemoryResult.Full -> "Memory ভরে গেছে।"
+            MemoryResult.Rejected -> "এটা save করা যাবে না (খালি, বেশি বড়, বা password/PIN/বড় নম্বর আছে)।"
+        }
+        _ui.update { it.copy(memories = memory.all(), memoryNote = note) }
+    }
+
+    fun updateMemory(id: Long, text: String) {
+        val note = when (memory.update(id, text)) {
+            is MemoryResult.Saved -> "Update হয়েছে ✓"
+            MemoryResult.Duplicate -> "এই কথা আগে থেকেই আছে।"
+            else -> "এটা save করা যাবে না।"
+        }
+        _ui.update { it.copy(memories = memory.all(), memoryNote = note) }
+    }
+
+    fun deleteMemory(id: Long) {
+        memory.delete(id)
+        _ui.update { it.copy(memories = memory.all(), memoryNote = "মুছে গেছে।") }
+    }
+
+    fun clearMemories() {
+        memory.clear()
+        _ui.update { it.copy(memories = emptyList(), memoryNote = "সব memory মুছে গেছে।") }
     }
 
     fun dismissAction(index: Int) {
@@ -229,12 +271,39 @@ class VoiceViewModel(
                 messages = (it.messages + ChatMessage(Sender.User, text)).takeLast(MAX_MESSAGES),
             )
         }
+        history.save(_ui.value.messages)
         processingJob = viewModelScope.launch {
             val reply = brain.respond(history, text, taskBefore)
             val cancelled = reply.actions.any { it is ProposedAction.CancelTask }
             var proposals = reply.actions.filterNot { it is ProposedAction.CancelTask }
             var speech = reply.speech
             var runNote: String? = null
+            // Memory actions run first: the person asked for them out loud and can undo them in Settings.
+            val memoryActions = proposals.filter { it is ProposedAction.Remember || it is ProposedAction.Forget }
+            if (!cancelled && !reply.failed) {
+                for (m in memoryActions) {
+                    when (m) {
+                        is ProposedAction.Remember -> when (memory.add(m.text)) {
+                            is MemoryResult.Saved -> runNote = "মনে রাখলাম ✓"
+                            MemoryResult.Duplicate -> runNote = "এটা আগে থেকেই মনে আছে।"
+                            MemoryResult.Full -> {
+                                speech = "Memory ভরে গেছে। Settings থেকে কিছু মুছে দাও।"
+                                runNote = speech
+                            }
+                            MemoryResult.Rejected -> {
+                                speech = "এটা আমি মনে রাখতে পারব না। Password, PIN বা গোপন তথ্য রাখি না।"
+                                runNote = speech
+                            }
+                        }
+                        is ProposedAction.Forget -> {
+                            val n = memory.forgetMatching(m.query)
+                            runNote = if (n > 0) "ভুলে গেলাম ✓" else "এমন কিছু মনে ছিল না।"
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+            proposals = proposals.filterNot { it is ProposedAction.Remember || it is ProposedAction.Forget }
             // Open actions run straight away (only the first one, so apps never fight each other).
             val auto = if (cancelled || reply.failed) null else proposals.firstOrNull { it.autoRun }
             if (auto != null) {
@@ -257,8 +326,10 @@ class VoiceViewModel(
                     },
                     message = if (reply.failed) reply.speech else runNote,
                     lastError = if (reply.failed) "ai: ${reply.speech}" else it.lastError,
+                    memories = memory.all(),
                 )
             }
+            history.save(_ui.value.messages)
             speak(speech)
         }
     }

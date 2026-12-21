@@ -1,7 +1,10 @@
 package com.robin.moya.features.voice
 
 import com.robin.moya.domain.interfaces.ActionResult
+import com.robin.moya.data.memory.JsonHistoryStore
+import com.robin.moya.data.memory.JsonMemoryStore
 import com.robin.moya.domain.interfaces.AppSettings
+import com.robin.moya.domain.interfaces.TextSlot
 import com.robin.moya.domain.interfaces.PhoneActions
 import com.robin.moya.domain.interfaces.ConversationBrain
 import com.robin.moya.domain.interfaces.SpeechToText
@@ -302,5 +305,77 @@ class VoiceViewModelTest {
         vm.onMicTapped()
         stt.listener!!.onFinal("kholo")
         assertEquals("হয়নি", tts.spoken.single())
+    }
+
+    private class MemSlot : TextSlot {
+        var v = ""
+        override fun read() = v
+        override fun write(value: String) { v = value }
+    }
+
+    private fun memoryVm(store: JsonMemoryStore, history: JsonHistoryStore = JsonHistoryStore(MemSlot())) =
+        VoiceViewModel(stt, tts, brain, settings, phone, store, history)
+
+    @Test
+    fun rememberActionSavesAndIsNotLeftPending() {
+        val store = JsonMemoryStore(MemSlot())
+        val v = memoryVm(store)
+        brain.next = BrainReply("মনে রাখলাম।", listOf(ProposedAction.Remember("Robin আমার client")), TaskState())
+        v.onMicTapped()
+        stt.listener!!.onFinal("mone rakho Robin amar client")
+        assertEquals(listOf("Robin আমার client"), store.all().map { it.text })
+        assertEquals(store.all(), v.ui.value.memories)
+        assertTrue(v.ui.value.pendingActions.isEmpty())
+        assertTrue(phone.ran.isEmpty())
+    }
+
+    @Test
+    fun secretIsRefusedAloudAndNotStored() {
+        val store = JsonMemoryStore(MemSlot())
+        val v = memoryVm(store)
+        brain.next = BrainReply("মনে রাখলাম।", listOf(ProposedAction.Remember("my pin is 1234")), TaskState())
+        v.onMicTapped()
+        stt.listener!!.onFinal("mone rakho")
+        assertTrue(store.all().isEmpty())
+        assertTrue(tts.spoken.last().contains("মনে রাখতে পারব না"))
+    }
+
+    @Test
+    fun forgetActionRemovesMatchingMemory() {
+        val store = JsonMemoryStore(MemSlot())
+        store.add("Robin আমার client")
+        val v = memoryVm(store)
+        brain.next = BrainReply("ভুলে গেলাম।", listOf(ProposedAction.Forget("Robin")), TaskState())
+        v.onMicTapped()
+        stt.listener!!.onFinal("bhule jao")
+        assertTrue(store.all().isEmpty())
+        assertTrue(v.ui.value.memories.isEmpty())
+    }
+
+    @Test
+    fun conversationSurvivesRestartAndClearWipesIt() {
+        val slot = MemSlot()
+        val v = memoryVm(JsonMemoryStore(MemSlot()), JsonHistoryStore(slot))
+        brain.next = BrainReply("hello", emptyList(), TaskState())
+        v.onMicTapped()
+        stt.listener!!.onFinal("hi")
+        val v2 = memoryVm(JsonMemoryStore(MemSlot()), JsonHistoryStore(slot))
+        assertEquals(listOf("hi", "hello"), v2.ui.value.messages.map { it.text })
+        v2.clearConversation()
+        assertTrue(memoryVm(JsonMemoryStore(MemSlot()), JsonHistoryStore(slot)).ui.value.messages.isEmpty())
+    }
+
+    @Test
+    fun manualMemoryAddEditDelete() {
+        val store = JsonMemoryStore(MemSlot())
+        val v = memoryVm(store)
+        v.addMemory("likes short replies")
+        val id = v.ui.value.memories.single().id
+        v.updateMemory(id, "likes very short replies")
+        assertEquals("likes very short replies", v.ui.value.memories.single().text)
+        v.addMemory("password 1234")
+        assertEquals(1, v.ui.value.memories.size)
+        v.deleteMemory(id)
+        assertTrue(v.ui.value.memories.isEmpty())
     }
 }

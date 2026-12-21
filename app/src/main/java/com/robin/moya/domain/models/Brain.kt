@@ -71,6 +71,17 @@ sealed interface ProposedAction {
         override val detail: String? get() = text
     }
 
+    /** Saved to Moya's memory right away; the person can see and delete it in Settings. */
+    data class Remember(val text: String) : ProposedAction {
+        override val label: String get() = "মনে রাখবো: $text"
+        override val autoRun: Boolean get() = true
+    }
+
+    data class Forget(val query: String) : ProposedAction {
+        override val label: String get() = "ভুলে যাবো: $query"
+        override val autoRun: Boolean get() = true
+    }
+
     data object CancelTask : ProposedAction {
         override val label: String get() = "Task বাতিল"
     }
