@@ -129,7 +129,8 @@ class VoiceViewModelTest {
         assertEquals(2, ui.messages.size)
         assertEquals(Sender.User, ui.messages[0].sender)
         assertEquals("WhatsApp খুলছি।", tts.spoken.single())
-        assertEquals(listOf<ProposedAction>(ProposedAction.OpenApp("WhatsApp")), ui.pendingActions)
+        assertEquals(listOf<ProposedAction>(ProposedAction.OpenApp("WhatsApp")), phone.ran)
+        assertTrue(ui.pendingActions.isEmpty())
         assertEquals("x", ui.taskState.task)
     }
 
@@ -245,22 +246,23 @@ class VoiceViewModelTest {
     fun runActionExecutesOnlyTheTappedProposalAndRemovesIt() {
         brain.next = BrainReply(
             "ok",
-            listOf(ProposedAction.OpenApp("WhatsApp"), ProposedAction.CopyText("hi")),
+            listOf(ProposedAction.CopyText("a"), ProposedAction.DraftReply("Robin", "b")),
             TaskState(),
         )
         vm.onMicTapped()
         stt.listener!!.onFinal("kholo")
         tts.onDone!!.invoke()
+        assertTrue(phone.ran.isEmpty())
 
         vm.runAction(1)
 
-        assertEquals(listOf<ProposedAction>(ProposedAction.CopyText("hi")), phone.ran)
-        assertEquals(listOf<ProposedAction>(ProposedAction.OpenApp("WhatsApp")), vm.ui.value.pendingActions)
+        assertEquals(listOf<ProposedAction>(ProposedAction.DraftReply("Robin", "b")), phone.ran)
+        assertEquals(listOf<ProposedAction>(ProposedAction.CopyText("a")), vm.ui.value.pendingActions)
     }
 
     @Test
     fun failedActionStaysPendingAndIsSpoken() {
-        brain.next = BrainReply("ok", listOf(ProposedAction.OpenApp("Nope")), TaskState())
+        brain.next = BrainReply("ok", listOf(ProposedAction.CopyText("x")), TaskState())
         vm.onMicTapped()
         stt.listener!!.onFinal("kholo")
         tts.onDone!!.invoke()
@@ -274,9 +276,31 @@ class VoiceViewModelTest {
 
     @Test
     fun nothingRunsWithoutATap() {
-        brain.next = BrainReply("ok", listOf(ProposedAction.OpenApp("WhatsApp")), TaskState())
+        brain.next = BrainReply("ok", listOf(ProposedAction.CopyText("x")), TaskState())
         vm.onMicTapped()
         stt.listener!!.onFinal("kholo")
         assertTrue(phone.ran.isEmpty())
+    }
+
+    @Test
+    fun onlyTheFirstOpenActionRunsAutomatically() {
+        brain.next = BrainReply(
+            "ok",
+            listOf(ProposedAction.OpenApp("A"), ProposedAction.OpenApp("B")),
+            TaskState(),
+        )
+        vm.onMicTapped()
+        stt.listener!!.onFinal("kholo")
+        assertEquals(listOf<ProposedAction>(ProposedAction.OpenApp("A")), phone.ran)
+        assertEquals(listOf<ProposedAction>(ProposedAction.OpenApp("B")), vm.ui.value.pendingActions)
+    }
+
+    @Test
+    fun failedAutoOpenIsSpokenInsteadOfTheReply() {
+        phone.ok = false
+        brain.next = BrainReply("A খুলছি।", listOf(ProposedAction.OpenApp("A")), TaskState())
+        vm.onMicTapped()
+        stt.listener!!.onFinal("kholo")
+        assertEquals("হয়নি", tts.spoken.single())
     }
 }

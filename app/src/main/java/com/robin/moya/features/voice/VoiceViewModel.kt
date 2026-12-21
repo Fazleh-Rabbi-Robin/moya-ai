@@ -232,21 +232,34 @@ class VoiceViewModel(
         processingJob = viewModelScope.launch {
             val reply = brain.respond(history, text, taskBefore)
             val cancelled = reply.actions.any { it is ProposedAction.CancelTask }
-            val proposals = reply.actions.filterNot { it is ProposedAction.CancelTask }
+            var proposals = reply.actions.filterNot { it is ProposedAction.CancelTask }
+            var speech = reply.speech
+            var runNote: String? = null
+            // Open actions run straight away (only the first one, so apps never fight each other).
+            val auto = if (cancelled || reply.failed) null else proposals.firstOrNull { it.autoRun }
+            if (auto != null) {
+                val result = phone.run(auto)
+                if (result.ok) {
+                    proposals = proposals.filterNot { it === auto }
+                } else {
+                    speech = result.message
+                    runNote = result.message
+                }
+            }
             _ui.update {
                 it.copy(
-                    messages = (it.messages + ChatMessage(Sender.Assistant, reply.speech)).takeLast(MAX_MESSAGES),
+                    messages = (it.messages + ChatMessage(Sender.Assistant, speech)).takeLast(MAX_MESSAGES),
                     taskState = reply.taskState,
                     pendingActions = when {
                         cancelled -> emptyList()
                         proposals.isNotEmpty() -> proposals
                         else -> it.pendingActions
                     },
-                    message = if (reply.failed) reply.speech else null,
+                    message = if (reply.failed) reply.speech else runNote,
                     lastError = if (reply.failed) "ai: ${reply.speech}" else it.lastError,
                 )
             }
-            speak(reply.speech)
+            speak(speech)
         }
     }
 

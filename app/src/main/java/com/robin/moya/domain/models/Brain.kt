@@ -39,16 +39,23 @@ sealed interface ProposedAction {
     val runLabel: String
         get() = "খোলো"
 
+    /** Safe "open" actions run right away; copying and anything else waits for a tap. */
+    val autoRun: Boolean
+        get() = false
+
     data class OpenApp(val appName: String) : ProposedAction {
+        override val autoRun: Boolean get() = true
         override val label: String get() = "$appName খুলবো"
     }
 
     data class OpenWebsite(val url: String) : ProposedAction {
+        override val autoRun: Boolean get() = true
         override val label: String get() = "Website খুলবো"
         override val detail: String? get() = url
     }
 
     data class OpenSettingsPage(val page: SettingsPage) : ProposedAction {
+        override val autoRun: Boolean get() = true
         override val label: String get() = "${page.label} settings খুলবো"
     }
 

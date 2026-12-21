@@ -222,7 +222,7 @@ fun SettingsScreen(viewModel: VoiceViewModel, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Moya AI v0.4.0 (Phase 4)",
+                text = "Moya AI v0.4.1 (Phase 4)",
                 color = MoyaTextDim,
                 fontSize = 12.sp,
             )
