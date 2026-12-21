@@ -60,7 +60,7 @@ class VoiceViewModel(
     private val settings: AppSettings,
     private val phone: PhoneActions = NoPhoneActions,
     private val memory: MemoryStore = NoMemory,
-    private val history: HistoryStore = NoHistory,
+    private val historyStore: HistoryStore = NoHistory,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(
@@ -70,7 +70,7 @@ class VoiceViewModel(
             model = settings.model,
             hasApiKey = settings.apiKey.isNotBlank(),
             apiKeyHint = hintFor(settings.apiKey),
-            messages = history.load().takeLast(MAX_MESSAGES),
+            messages = historyStore.load().takeLast(MAX_MESSAGES),
             memories = memory.all(),
         ),
     )
@@ -141,7 +141,7 @@ class VoiceViewModel(
                 pendingActions = emptyList(),
             )
         }
-        history.save(emptyList())
+        historyStore.save(emptyList())
     }
 
     fun addMemory(text: String) {
@@ -271,7 +271,7 @@ class VoiceViewModel(
                 messages = (it.messages + ChatMessage(Sender.User, text)).takeLast(MAX_MESSAGES),
             )
         }
-        history.save(_ui.value.messages)
+        historyStore.save(_ui.value.messages)
         processingJob = viewModelScope.launch {
             val reply = brain.respond(history, text, taskBefore)
             val cancelled = reply.actions.any { it is ProposedAction.CancelTask }
@@ -329,7 +329,7 @@ class VoiceViewModel(
                     memories = memory.all(),
                 )
             }
-            history.save(_ui.value.messages)
+            historyStore.save(_ui.value.messages)
             speak(speech)
         }
     }

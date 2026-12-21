@@ -29,7 +29,7 @@ object MoyaRuntime {
             settings = settings,
             phone = AndroidPhoneActions(app),
             memory = memory,
-            history = JsonHistoryStore(PrefsTextSlot(app, "history")),
+            historyStore = JsonHistoryStore(PrefsTextSlot(app, "history")),
         )
         voice = created
         return created
