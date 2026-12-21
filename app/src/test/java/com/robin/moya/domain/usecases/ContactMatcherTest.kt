@@ -29,10 +29,16 @@ class ContactMatcherTest {
         assertEquals(ContactMatch.Found(Contact("Karim Khan", "01366")), m)
     }
 
-    @Test fun sameSoundTwoContactsIsAmbiguous() {
+    @Test fun exactSpellingBeatsSoundAlike() {
         val m = ContactMatcher.match("Rahim", contacts)
+        assertEquals(ContactMatch.Found(Contact("Rahim", "01822")), m)
+    }
+
+    @Test fun sameFirstNameTwoContactsIsAmbiguous() {
+        val two = listOf(Contact("Robin Ahmed", "1"), Contact("Robin Khan", "2"), Contact("Mom", "3"))
+        val m = ContactMatcher.match("Robin", two)
         assertTrue(m is ContactMatch.Ambiguous)
-        assertEquals(setOf("Rahim", "রহিম উদ্দিন"), (m as ContactMatch.Ambiguous).names.toSet())
+        assertEquals(setOf("Robin Ahmed", "Robin Khan"), (m as ContactMatch.Ambiguous).names.toSet())
     }
 
     @Test fun fullNameBreaksTheTie() {
