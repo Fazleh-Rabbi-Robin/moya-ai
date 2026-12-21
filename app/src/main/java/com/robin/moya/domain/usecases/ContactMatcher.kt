@@ -16,7 +16,7 @@ object Phonetic {
         'চ' to "c", 'ছ' to "c", 'জ' to "j", 'ঝ' to "j", 'ঞ' to "n", 'ট' to "t", 'ঠ' to "t", 'ড' to "d",
         'ঢ' to "d", 'ণ' to "n", 'ত' to "t", 'থ' to "t", 'দ' to "d", 'ধ' to "d", 'ন' to "n", 'প' to "p",
         'ফ' to "f", 'ব' to "b", 'ভ' to "b", 'ম' to "m", 'য' to "j", 'র' to "r", 'ল' to "l", 'শ' to "s",
-        'ষ' to "s", 'স' to "s", 'হ' to "h", 'ড়' to "r", 'ঢ়' to "r", 'য়' to "y", 'ৎ' to "t", 'ং' to "n",
+        'ষ' to "s", 'স' to "s", 'হ' to "h", '\u09DC' to "r", '\u09DD' to "r", '\u09DF' to "y", '\u09BC' to "", 'ৎ' to "t", 'ং' to "n",
         'ঃ' to "h", 'ঁ' to "", '্' to "",
         'া' to "a", 'ি' to "i", 'ী' to "i", 'ু' to "u", 'ূ' to "u", 'ৃ' to "ri", 'ে' to "e", 'ৈ' to "oi",
         'ো' to "o", 'ৌ' to "ou",
